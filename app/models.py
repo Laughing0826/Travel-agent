@@ -1,0 +1,130 @@
+"""Shapes shared by the web API, the plan importer and the chat agent."""
+from datetime import date, time
+from typing import Annotated, Literal, Optional
+from zoneinfo import ZoneInfo
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+
+from .i18n import tr
+
+
+def _date(v: str) -> str:
+    return date.fromisoformat(v).isoformat()
+
+
+def _time(v: str) -> str:
+    return time.fromisoformat(v).strftime("%H:%M")
+
+
+def _tz(v: str) -> str:
+    try:
+        ZoneInfo(v)
+    except Exception:
+        raise ValueError(tr("not an IANA time zone such as Asia/Tokyo")) from None
+    return v
+
+
+def _airports(v: str) -> str:
+    codes = [c.strip().upper() for c in v.split(",") if c.strip()]
+    if not 1 <= len(codes) <= 4 or any(len(c) != 3 or not c.isascii() or not c.isalpha() for c in codes):
+        raise ValueError(tr("use 3-letter airport codes, such as HKG, or up to four like NRT,HND"))
+    return ",".join(codes)
+
+
+def _currency(v: str) -> str:
+    v = v.strip().upper()
+    if len(v) != 3 or not v.isascii() or not v.isalpha():
+        raise ValueError(tr("use a 3-letter currency code such as HKD"))
+    return v
+
+
+Day = Annotated[str, AfterValidator(_date), Field(description="YYYY-MM-DD")]
+Clock = Annotated[str, AfterValidator(_time), Field(description="24-hour HH:MM, local time")]
+Zone = Annotated[str, AfterValidator(_tz), Field(description="IANA time zone, e.g. Asia/Tokyo")]
+Airports = Annotated[str, AfterValidator(_airports), Field(
+    description="IATA airport code, or several separated by commas, e.g. NRT,HND")]
+Currency = Annotated[str, AfterValidator(_currency), Field(description="ISO currency code, e.g. HKD")]
+Money = Annotated[float, Field(ge=0, le=1e9)]
+Kind = Literal["flight", "hotel", "transport", "activity", "food", "meeting", "other"]
+Cabin = Literal["economy", "premium_economy", "business", "first"]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class TripIn(Strict):
+    title: str = Field(min_length=1, max_length=200)
+    destination: Optional[str] = Field(None, max_length=200)
+    start_date: Optional[Day] = None
+    end_date: Optional[Day] = None
+    timezone: Optional[Zone] = None
+    currency: Optional[Currency] = None
+    budget: Optional[Money] = None
+    notes: Optional[str] = Field(None, max_length=10000)
+
+    @model_validator(mode="after")
+    def _order(self):
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValueError(tr("the trip ends before it starts"))
+        return self
+
+
+class ItemIn(Strict):
+    kind: Kind = "other"
+    title: str = Field(min_length=1, max_length=300)
+    day: Optional[Day] = None
+    start_time: Optional[Clock] = None
+    end_day: Optional[Day] = Field(None, description="Hotel check-out date, or arrival date if not the same day")
+    end_time: Optional[Clock] = None
+    tz: Optional[Zone] = Field(None, description="Time zone of start_time, if not the trip's")
+    end_tz: Optional[Zone] = Field(None, description="Time zone of end_time, if not the same as tz")
+    location: Optional[str] = Field(None, max_length=300)
+    details: Optional[str] = Field(None, max_length=5000)
+    cost: Optional[Money] = None
+    currency: Optional[Currency] = None
+    confirmation: Optional[str] = Field(None, max_length=100)
+    booked: bool = False
+
+    @model_validator(mode="after")
+    def _order(self):
+        if self.end_day and not self.day:
+            raise ValueError(tr("an item with an end date needs a start date"))
+        if self.day and self.end_day and self.end_day < self.day:
+            raise ValueError(tr("the item ends before it starts"))
+        return self
+
+
+class WatchIn(Strict):
+    trip_id: Optional[int] = None
+    origin: Airports
+    destination: Airports
+    depart_date: Day
+    return_date: Optional[Day] = None
+    adults: int = Field(1, ge=1, le=9)
+    cabin: Cabin = "economy"
+    max_stops: Optional[int] = Field(None, ge=0, le=2, description="0 for direct only; leave out for any")
+    currency: Optional[Currency] = None
+    target_price: Optional[Money] = Field(None, description="Alert at or below this total for all adults")
+    paid_price: Optional[Money] = Field(None, description="Total already paid, once booked")
+
+    @model_validator(mode="after")
+    def _order(self):
+        if self.return_date and self.return_date < self.depart_date:
+            raise ValueError(tr("the return is before the departure"))
+        return self
+
+
+class WatchChange(Strict):
+    target_price: Optional[Money] = None
+    paid_price: Optional[Money] = None
+    active: Optional[bool] = None
+    trip_id: Optional[int] = None
+
+
+class Draft(Strict):
+    """A plan read from a document, waiting for the user's yes."""
+    trip: TripIn
+    items: list[ItemIn] = Field(default_factory=list, max_length=400)
+    watches: list[WatchIn] = Field(default_factory=list, max_length=6)
+    checklist: list[str] = Field(default_factory=list, max_length=60)

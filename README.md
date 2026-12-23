@@ -1,2 +1,90 @@
-# Travel-agent
-AI Travel Agent
+# Travel agent 旅行管家
+
+A personal travel agent that you sign in to with Google. It keeps the plan for each trip, watches airfares from Hong Kong, and tells you when to book. Every screen is available in English and 廣東話.
+
+> **廣東話簡介：** 用 Google 帳戶登入，將你每個旅程嘅行程放埋一齊，AI 幫你留意香港出發嘅機票同香港網站優惠，啱價就通知你。右上角可以隨時轉語言，提示、電郵同 Claude 嘅回覆都會跟住轉。
+
+## What it does
+
+- **Trips.** Import a plan from a PDF, Word or Excel file, screenshot, pasted text, Google Drive or a booking email. You check the result before it's saved.
+- **Plan checks.** Points out time clashes, nights without a hotel, empty days, unbooked items and overspending.
+- **Live fares.** Looks up fares in the Hong Kong edition of Google Flights, in HKD, every 12 hours.
+- **Hong Kong sites.** Claude searches airline, agency and deal sites such as Cathay Pacific, HK Express, Trip.com HK, Wing On Travel and hutchgo every 48 hours.
+- **Alerts.** Fare hits your target, new low, below the usual range, rising fast, or cheaper than you paid. Also reminders 14 and 3 days before a trip. By email too, if you turn that on.
+- **Assistant.** Ask about your trips and fares in either language. It can change plans and fare watches. It can't book, pay, delete or email.
+- **Calendar.** Add a trip to Google Calendar, or download an `.ics` file.
+
+[How it compares with other travel apps, and what could come next](docs/app-review.md)
+
+## Try it first (no accounts or keys)
+
+```sh
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+DEMO_MODE=1 uvicorn app.main:app
+```
+
+Open http://localhost:8000. Fares are made up, and Google and Claude features are off. Needs Python 3.13.
+
+## Set it up for real
+
+Copy `.env.example` to `.env`, then fill it in.
+
+### 1. Google sign-in
+
+In the [Google Cloud console](https://console.cloud.google.com/):
+
+1. Create a project. Enable the **Google Calendar API**, **Gmail API** and **Google Drive API**.
+2. Set up the OAuth consent screen with user type **External**.
+3. Create an OAuth client of type **Web application**. Add this redirect URI: `http://localhost:8000/auth/callback` (or `https://your-address/auth/callback`).
+4. Put the client ID and secret in `.env`, and your Google address in `ALLOWED_EMAILS`. Nobody else can sign in.
+5. Set the publishing status to **In production**. While it's "Testing", Google ends the connection every 7 days. Google will show an "unverified app" warning because this is your own private app; choose Advanced to continue.
+
+A school or work Google account may block apps like this one. If so, use a personal account.
+
+Signing in only shares your name and email. Each of these is off until you turn it on in Settings:
+
+| Feature | Google permission |
+|---|---|
+| Email me alerts | Send mail (the app only sends to yourself) |
+| Google Calendar | View and edit events |
+| Google Drive | Read files |
+| Gmail booking emails | Read mail |
+
+### 2. Live fares
+
+Create a key at [SerpApi](https://serpapi.com/) and set `SERPAPI_KEY`. The app stops at 250 lookups a month by default, and checks less often as you add more fare watches.
+
+### 3. Claude
+
+Create a key in the [Claude Console](https://platform.claude.com/) and set `ANTHROPIC_API_KEY`. Usage is billed to you. The limits are 40 site scans a month and US$2 per assistant chat; change them in `.env`. The default Claude model needs an account with 30-day data retention.
+
+### 4. Run it
+
+```sh
+docker compose up -d --build
+```
+
+Fares are only checked while the app is running, so use a computer or server that stays on. To reach it from your phone, put it behind an HTTPS address, and change `BASE_URL` and the redirect URI to match. Keep it to one process: the monitor runs inside it.
+
+## Good to know
+
+- The site scan finds offers on pages that search engines have indexed. It isn't a live price check, so confirm on the site. Only links from the listed sites are shown.
+- Fares come from Google Flights through SerpApi, so an airline that doesn't sell there won't show up.
+- Files over 20 MB can't be imported. Compress them, or export only the itinerary pages.
+- Costs in different currencies aren't converted or added together.
+
+## Privacy
+
+- Trips, fares and chats are kept in a SQLite file in `data/`. The Google connection is stored encrypted with `SECRET_KEY`. Neither belongs in git, and `.gitignore` leaves them out.
+- Documents you import, fare details, and what you tell the assistant are sent to Anthropic. The assistant runs on Claude Managed Agents, a beta service that keeps the chat until you press Delete chat.
+- Routes and dates are sent to SerpApi.
+
+## Development
+
+```sh
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+The tests use fake Google, SerpApi and Claude responses. To change the wording, edit `app/i18n.py` (alerts, warnings, errors) or `app/static/yue.js` (screens). A test fails if a sentence has no Cantonese.

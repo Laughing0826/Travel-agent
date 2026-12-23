@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Travel agent</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header id="bar" hidden>
+  <a class="brand" href="#/trips" data-t="Travel agent">Travel agent</a>
+  <nav aria-label="Main">
+    <a href="#/trips" data-t="Trips">Trips</a><a href="#/fares" data-t="Fares">Fares</a><a href="#/assistant" data-t="Assistant">Assistant</a>
+    <a href="#/alerts"><span data-t="Alerts">Alerts</span><span id="unread" hidden></span></a><a href="#/settings" data-t="Settings">Settings</a>
+  </nav>
+  <div id="lang"></div>
+</header>
+<p id="demo" data-t="Demo mode: fares are simulated, not real. Nobody is signed in to Google." hidden>Demo mode: fares are simulated, not real. Nobody is signed in to Google.</p>
+<main id="view" tabindex="-1"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>Turn on JavaScript to use this app.</noscript>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>
