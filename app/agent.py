@@ -7,13 +7,15 @@ import asyncio
 import hashlib
 import json
 import logging
+from typing import Literal, Optional
 
 import anthropic
 from pydantic import BaseModel, Field, ValidationError
 
-from . import ai, config, db, flights, i18n, monitor, trips
+from . import ai, config, db, flights, i18n, monitor, spending, trips
 from .i18n import tr
-from .models import ItemIn, Strict, TripIn, WatchChange, WatchIn
+from .models import (Category, Currency, Day, ExpenseIn, ItemIn, Paid, PersonIn, Rate, Strict, TripIn, WatchChange,
+                     WatchIn)
 
 log = logging.getLogger(__name__)
 _busy: dict[int, asyncio.Task] = {}
@@ -36,6 +38,25 @@ class ItemChange(BaseModel):
     model_config = {"extra": "forbid"}
     item_id: int
     changes: dict = Field(description="Only the fields to change, named as in add_plan_item")
+
+
+class AddTraveller(PersonIn):
+    trip_id: int
+
+
+class AddExpense(Strict):
+    trip_id: int
+    kind: Literal["expense", "income", "transfer"] = Field(
+        "expense", description="income is money received, such as a tax refund; transfer is one traveller paying another")
+    title: str = Field(min_length=1, max_length=200)
+    category: Category = "other"
+    day: Day
+    amount: Paid
+    currency: Optional[Currency] = Field(None, description="Leave out if it's the trip's currency")
+    rate: Optional[Rate] = None
+    paid_by: Optional[str] = Field(None, description="Traveller's name (who received it, for income). Leave out for the user")
+    paid_to: Optional[str] = Field(None, description="For a transfer only: who received the money")
+    shared_by: list[str] = Field(default_factory=list, description="Names sharing it equally. Leave out for everyone")
 
 
 class WatchRef(Strict):
@@ -84,6 +105,23 @@ def _change_watch(uid: int, a: ChangeWatch):
     return _slim(monitor.view(monitor.owned_watch(uid, a.watch_id)))
 
 
+def _add_expense(uid: int, a: AddExpense):
+    who = spending.people(trips.owned_trip(uid, a.trip_id))
+
+    def person(name: str | None) -> int:
+        for p in who:
+            if p["is_me"] if name is None else p["name"].casefold() == name.strip().casefold():
+                return p["id"]
+        raise ValueError(f"No traveller is called {name}. Travellers: {', '.join(p['name'] for p in who)}.")
+
+    rate = a.rate or spending.summary(uid, a.trip_id)["rates"].get(a.currency)
+    sharing = [person(n) for n in a.shared_by] or [p["id"] for p in who]
+    data = ExpenseIn(**a.model_dump(include={"kind", "title", "category", "day", "amount", "currency"}), rate=rate,
+                     payer_id=person(a.paid_by), to_id=person(a.paid_to) if a.paid_to else None,
+                     shares=dict.fromkeys(sharing, 1))
+    return {"expense_id": spending.add_expense(uid, a.trip_id, data), "rate_used": rate}
+
+
 TOOLS = {
     "list_trips": (NoInput, "List the user's trips with their dates and ids.",
                    lambda uid, a: trips.list_trips(uid)),
@@ -96,6 +134,14 @@ TOOLS = {
                           uid, a.trip_id, ItemIn(**a.model_dump(exclude={"trip_id"})))}),
     "change_plan_item": (ItemChange, "Change some fields of a plan item. Other fields stay as they are.",
                          _change_item),
+    "get_trip_spending": (TripRef, "Read what a trip has actually cost: every expense, the total, the user's own share, "
+                                   "each traveller's balance, who should pay whom, and totals by category and day.",
+                          lambda uid, a: spending.summary(uid, a.trip_id)),
+    "add_traveller": (AddTraveller, "Add a person who shares a trip's costs.",
+                      lambda uid, a: {"person_id": spending.add_person(uid, a.trip_id, PersonIn(name=a.name))}),
+    "add_expense": (AddExpense, "Record money spent, received or passed between travellers, split equally. In a currency "
+                                "other than the trip's it needs a rate; the last one used is reused if you leave it out.",
+                    _add_expense),
     "list_fare_watches": (NoInput, "List fare watches with current fare, statistics, price log and offers found on "
                                    "Hong Kong sites.",
                           lambda uid, a: [_slim(w) for w in monitor.list_watches(uid)]),
@@ -116,9 +162,12 @@ SYSTEM = f"""You are the assistant inside one person's private travel app. They 
 from {config.HOME_AIRPORT}, and think in {config.CURRENCY}. Each message says how the app is set to write. Follow that,
 unless they write to you in another language; then answer in theirs. Chinese is always in Traditional characters.
 
-Your tools read and change their trips and fare watches. Look things up before you answer a question about them.
+Your tools read and change their trips, trip expenses and fare watches. Look things up before you answer a question about them.
 When they ask for a change, make it and say in a sentence what changed. When a change would be a guess (a date, an
 airport, which trip), ask first. Use the lookups with monthly limits only when a fresh figure matters.
+
+For what a trip cost or who owes what, use the figures from get_trip_spending as they are. Never guess an exchange
+rate: ask for it.
 
 Be straight about fares. Give the figure, when it was checked and whether it's simulated, and don't promise what a
 fare will do. You can't book, pay, delete, email or open web pages; say so when it comes up, and point to the links

@@ -438,3 +438,122 @@ def test_every_screen_text_has_cantonese():
     assert len(used) > 150 and not missing, missing
     holes = lambda s: set(re.findall(r"{(\w+)}", s))
     assert not [k for k, v in yue.items() if holes(k) != holes(v)]
+
+
+# ---------- spending ----------
+
+def _group(web, **trip):
+    t = web.post("/api/trips", json={"title": "北海道", "currency": "JPY"} | trip).json()["id"]
+    alex = web.post(f"/api/trips/{t}/people", json={"name": "Alex"}).json()["id"]
+    me = next(p["id"] for p in web.get(f"/api/trips/{t}/spending").json()["people"] if p["is_me"])
+
+    def add(**e):
+        body = {"title": "x", "day": "2026-08-04", "payer_id": me, "shares": {me: 1, alex: 1}} | e
+        return web.post(f"/api/trips/{t}/expenses", json=body)
+    return t, me, alex, add, lambda: web.get(f"/api/trips/{t}/spending").json()
+
+
+def test_split_always_adds_up():
+    from app.spending import split
+    assert split(100, [1, 1, 1]) == [34, 33, 33] and split(100, [1, 1, 1], turn=1) == [33, 33, 34]
+    assert split(1001, [2, 1]) == [667, 334] and split(5, [1, 0]) == [5, 0]
+    for total in range(1, 400, 7):
+        for w in ([1, 1, 1], [0.5, 1.5, 3], [1, 2, 3, 4, 5, 6, 7], [33.33, 66.67]):
+            parts = split(total, w, total)
+            assert sum(parts) == total and all(abs(p - total * x / sum(w)) < 1 for p, x in zip(parts, w))
+
+
+def test_settling_clears_every_balance():
+    from app.spending import settle
+    for b in ({1: 500, 2: -200, 3: -300}, {1: -7, 2: -3, 3: 4, 4: 6}, {1: 0, 2: 0}, {}):
+        left = dict(b)
+        for a, c, v in settle(b):
+            assert v > 0
+            left[a] += v
+            left[c] -= v
+        assert not any(left.values()) and len(settle(b)) <= max(len(b) - 1, 0)
+
+
+def test_spending_totals_refunds_and_transfers(web):
+    t, me, alex, add, now = _group(web)
+    assert add(amount=3001, category="food").status_code == 200
+    add(amount=1000, payer_id=alex, category="food", shares={me: 1})             # Alex paid for me alone
+    add(amount=600, kind="income", category="shopping", day="2026-08-05")        # tax refund, shared
+    add(amount=900, split="shares", shares={me: 2, alex: 1}, category="transport")
+    add(amount=1000, split="amounts", shares={me: 300, alex: 700}, category="hotel")
+    s = now()
+    assert s["total"] == 3001 + 1000 - 600 + 900 + 1000
+    assert s["mine"] in (1500 + 1000 - 300 + 600 + 300, 1501 + 1000 - 300 + 600 + 300)
+    assert sum(p["share"] for p in s["people"]) == s["total"] == sum(p["paid"] for p in s["people"])
+    assert sum(p["balance"] for p in s["people"]) == 0
+    assert sum(c["total"] for c in s["categories"]) == s["total"] == sum(d["total"] for d in s["days"])
+    assert sum(c["mine"] for c in s["categories"]) == s["mine"]
+    debt = s["settle"][0]
+    assert (debt["from_id"], debt["to_id"]) == (alex, me)
+    add(kind="transfer", amount=debt["amount"], payer_id=alex, to_id=me, shares={})
+    after = now()
+    assert after["settle"] == [] and after["total"] == s["total"] and after["mine"] == s["mine"]
+
+
+def test_other_currencies_use_the_given_rate(web):
+    t, me, alex, add, now = _group(web, currency="HKD")
+    assert "JPY" in add(amount=1000, currency="JPY").json()["detail"]
+    assert add(amount=1000, currency="JPY", rate=0.0512).status_code == 200
+    s = now()
+    assert s["total"] == 51.2 and s["mine"] == 25.6 and s["rates"] == {"JPY": 0.0512}
+    trip = {"title": "a", "currency": "USD"}
+    assert web.put(f"/api/trips/{t}", json=trip).status_code == 400
+    assert web.put(f"/api/trips/{t}", json=trip | {"currency": "HKD"}).status_code == 200
+    assert web.get(f"/api/trips/{t}").json()["spent"] == 51.2
+
+
+def test_expenses_are_checked_and_can_change(web):
+    t, me, alex, add, now = _group(web)
+    assert add(amount=100, split="amounts", shares={me: 10, alex: 20}).status_code == 422
+    assert add(amount=100, shares={}).status_code == 422 and add(amount=0).status_code == 422
+    assert add(amount=100, kind="transfer", to_id=me).status_code == 422
+    assert add(amount=100, payer_id=9999).status_code == 404
+    e = add(amount=100, payer_id=alex).json()["id"]
+    assert "Alex" in web.delete(f"/api/people/{alex}").json()["detail"]
+    body = {"title": "y", "day": "2026-08-04", "amount": 250, "payer_id": me, "shares": {me: 1}}
+    assert web.put(f"/api/expenses/{e}", json=body).status_code == 200
+    s = now()
+    assert (s["total"], s["mine"], s["settle"], len(s["expenses"])) == (250, 250, [], 1)
+    assert web.delete(f"/api/people/{alex}").status_code == 200 and web.delete(f"/api/people/{me}").status_code == 400
+    assert web.delete(f"/api/expenses/{e}").status_code == 200 and now()["total"] == 0
+
+
+def test_booked_plan_items_can_be_recorded_once(web):
+    t, me, alex, add, now = _group(web)
+    i = web.post(f"/api/trips/{t}/items", json={"title": "Inn", "kind": "hotel", "cost": 9000, "booked": True}).json()["id"]
+    assert [u["id"] for u in now()["unrecorded"]] == [i]
+    add(amount=9000, item_id=i)
+    assert now()["unrecorded"] == []
+
+
+def test_spending_is_private(web, user):
+    t, me, alex, add, now = _group(web)
+    e = add(amount=100).json()["id"]
+    other = main.account("other@example.com", "Other")
+    theirs = make_trip(other)
+    with pytest.raises(trips.NotFound):
+        from app import spending
+        spending.summary(other, t)
+    for call in (lambda: spending.remove_expense(other, e), lambda: spending.remove_person(other, alex)):
+        with pytest.raises(trips.NotFound):
+            call()
+    assert web.get(f"/api/trips/{theirs}/spending").status_code == 404
+    assert web.post(f"/api/trips/{theirs}/expenses", json={"title": "x", "day": "2026-08-04", "amount": 1,
+                                                           "payer_id": me, "shares": {me: 1}}).status_code == 404
+
+
+def test_assistant_records_an_expense(user):
+    t = make_trip(user, currency="JPY")
+    run = lambda tool, **a: asyncio.run(agent.call_tool(user, tool, a))
+    run("add_traveller", trip_id=t, name="Alex")
+    run("add_expense", trip_id=t, title="Lunch", amount=3000, day=day(60), category="food", paid_by="alex")
+    import json
+    s = json.loads(run("get_trip_spending", trip_id=t))
+    assert s["total"] == 3000 and s["mine"] == 1500 and s["settle"][0]["amount"] == 1500
+    with pytest.raises(ValueError, match="Travellers"):
+        run("add_expense", trip_id=t, title="Tea", amount=1, day=day(60), paid_by="Nobody")

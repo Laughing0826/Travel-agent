@@ -2,7 +2,7 @@
 
 A personal travel agent that you sign in to with Google. It keeps the plan for each trip, watches airfares from Hong Kong, and tells you when to book. Every screen is available in English and 廣東話.
 
-> **廣東話簡介：** 用 Google 帳戶登入，將你每個旅程嘅行程放埋一齊，AI 幫你留意香港出發嘅機票同香港網站優惠，啱價就通知你。右上角可以隨時轉語言，提示、電郵同 Claude 嘅回覆都會跟住轉。
+> **廣東話簡介：** 用 Google 帳戶登入，將你每個旅程嘅行程放埋一齊，AI 幫你留意香港出發嘅機票同香港網站優惠，啱價就通知你，仲會幫你計開支、夾錢同找數。右上角可以隨時轉語言，提示、電郵同 Claude 嘅回覆都會跟住轉。
 
 ## What it does
 
@@ -11,7 +11,8 @@ A personal travel agent that you sign in to with Google. It keeps the plan for e
 - **Live fares.** Looks up fares in the Hong Kong edition of Google Flights, in HKD, every 12 hours.
 - **Hong Kong sites.** Claude searches airline, agency and deal sites such as Cathay Pacific, HK Express, Trip.com HK, Wing On Travel and hutchgo every 48 hours.
 - **Alerts.** Fare hits your target, new low, below the usual range, rising fast, or cheaper than you paid. Also reminders 14 and 3 days before a trip. By email too, if you turn that on.
-- **Assistant.** Ask about your trips and fares in either language. It can change plans and fare watches. It can't book, pay, delete or email.
+- **Spending.** Record who paid for what, split it equally, by shares or by exact amounts, and see your share, the total and who owes whom. Handles refunds, transfers and other currencies, with totals by category and day.
+- **Assistant.** Ask about your trips, spending and fares in either language, or tell it "I paid ¥3,000 for lunch, split with Alex". It can change plans and fare watches and add expenses. It can't book, pay, delete or email.
 - **Calendar.** Add a trip to Google Calendar, or download an `.ics` file.
 
 [How it compares with other travel apps, and what could come next](docs/app-review.md)
@@ -72,11 +73,12 @@ Fares are only checked while the app is running, so use a computer or server tha
 - The site scan finds offers on pages that search engines have indexed. It isn't a live price check, so confirm on the site. Only links from the listed sites are shown.
 - Fares come from Google Flights through SerpApi, so an airline that doesn't sell there won't show up.
 - Files over 20 MB can't be imported. Compress them, or export only the itinerary pages.
-- Costs in different currencies aren't converted or added together.
+- Expenses in another currency use the exchange rate you type in; the app remembers the last one for that trip. Planned costs in other currencies aren't converted.
+- Travellers you add for splitting costs are just names. They don't get an account or see the trip.
 
 ## Privacy
 
-- Trips, fares and chats are kept in a SQLite file in `data/`. The Google connection is stored encrypted with `SECRET_KEY`. Neither belongs in git, and `.gitignore` leaves them out.
+- Trips, expenses, fares and chats are kept in a SQLite file in `data/`. The Google connection is stored encrypted with `SECRET_KEY`. Neither belongs in git, and `.gitignore` leaves them out.
 - Documents you import, fare details, and what you tell the assistant are sent to Anthropic. The assistant runs on Claude Managed Agents, a beta service that keeps the chat until you press Delete chat.
 - Routes and dates are sent to SerpApi.
 

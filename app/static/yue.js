@@ -30,6 +30,18 @@ export default {
   "Checklist": "清單", "New checklist line": "新清單項目", "Add a line": "加一項", "Take it with you": "帶住行程出發",
   "Add to Google Calendar": "加入 Google 日曆", "Adding…": "加緊…", "Calendar: {a} added, {b} updated.": "日曆：新增 {a} 項，更新 {b} 項。", "{n} without a date left out.": "{n} 項冇日期，未有加入。",
   "Download calendar file": "下載日曆檔案", "Print": "列印", "Connect Google Calendar": "連接 Google 日曆", "to add the plan in one press.": "就可以一撳加入成個行程。",
+  // spending
+  "Trip": "旅程", "Spending": "開支", "See spending": "睇開支", "Actually spent": "實際開支", "My share": "我嘅開支", "Total spent": "總開支", "Budget left": "預算剩返", "Over budget by": "超出預算",
+  "Amount": "金額", "Exchange rate": "匯率", "Category": "類別", "Paid by": "邊個俾錢", "Paid to": "俾咗邊個", "Received by": "邊個收錢", "Split": "點樣夾", "Name": "名",
+  "Expense": "開支", "Income": "收入", "Transfer": "轉帳", "Equally": "平均分", "By shares": "按份數", "By amount": "按金額", "Shopping": "購物", "Tax and fees": "稅項同手續費",
+  "Share for {x}": "{x} 嗰份", "1 {a} in {b}": "1 {a} 等於幾多 {b}", "{x} still to divide": "仲有 {x} 未分", "{x} too much": "多咗 {x}",
+  "Add expense": "新增開支", "Edit expense": "修改開支", "Where the money went": "錢用咗去邊", "Group by": "分組", "Day": "日期", "Whose spending": "邊個嘅開支", "Everyone": "全部人", "Just me": "淨係我",
+  "Rename": "改名", "Add a traveller": "加旅伴", "Paid by {x}": "{x} 俾錢", "Received by {x}": "{x} 收錢", "{x} paid {y}": "{x} 俾咗 {y}", "my share {x}": "我嗰份 {x}",
+  "Search expenses": "搜尋開支", "No expenses yet. Add what you've paid, and the app works out each person's share.": "未有開支。加入你俾咗嘅錢，就會幫你計返每人幾多。",
+  "Who owes whom": "邊個爭邊個錢", "{a} pays {b}": "{a} 要俾 {b}", "Mark as paid": "已經俾咗", "Settled up": "找數", "All square. Nobody owes anything.": "已經找清，冇人爭錢。",
+  "Traveller": "旅伴", "Paid": "已付", "Share": "應付", "Balance": "結餘", "In {x}. A minus balance means that person owes money.": "以 {x} 計。結餘係負數，即係嗰位爭錢。",
+  "Travelling with others? Add them to split costs.": "同其他人一齊去？加佢哋入嚟就可以夾錢。", "Booked, not recorded yet": "已訂但未記帳", "Record": "記帳", "Record {x}": "將 {x} 記帳",
+  "I paid HK$320 for lunch today, split it with everyone": "今日食晏我俾咗 HK$320，同大家平均夾",
   // import
   "Keep {x}": "保留 {x}", "No date": "冇日期", "back {x}": "{x} 回程", "one way": "單程", "return": "來回",
   "Check it before saving": "儲存之前睇一睇", "No plan items were found in this document.": "文件入面搵唔到行程項目。",

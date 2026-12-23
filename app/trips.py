@@ -76,9 +76,12 @@ def create_trip(user_id: int, data: TripIn, checklist: list[str] | None = None) 
 
 
 def update_trip(user_id: int, trip_id: int, data: TripIn) -> None:
-    owned_trip(user_id, trip_id)
+    old = owned_trip(user_id, trip_id)
     values = data.model_dump()
     values["currency"] = values["currency"] or config.CURRENCY
+    if values["currency"] != old["currency"] and db.one("SELECT 1 AS x FROM expenses WHERE trip_id=?", trip_id):
+        raise ValueError(tr("This trip already has expenses added up in {cur}, so its currency can't change.",
+                            cur=old["currency"]))
     db.update("trips", trip_id, **values)
 
 

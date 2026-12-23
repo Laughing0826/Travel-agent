@@ -11,9 +11,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import agent, ai, calendar_file, config, db, flights, google, i18n, monitor, trips
+from . import agent, ai, calendar_file, config, db, flights, google, i18n, monitor, spending, trips
 from .i18n import tr
-from .models import Draft, ItemIn, Strict, TripIn, WatchChange, WatchIn
+from .models import Draft, ExpenseIn, ItemIn, PersonIn, Strict, TripIn, WatchChange, WatchIn
 
 STATIC = Path(__file__).parent / "static"
 
@@ -190,7 +190,8 @@ async def new_trip(data: TripIn, user: User):
 
 @app.get("/api/trips/{trip_id}")
 async def one_trip(trip_id: int, user: User):
-    return trips.get_trip(user["id"], trip_id)
+    s = spending.summary(user["id"], trip_id)
+    return trips.get_trip(user["id"], trip_id) | {"spent": s["total"], "my_spent": s["mine"]}
 
 
 @app.put("/api/trips/{trip_id}")
@@ -263,6 +264,47 @@ async def tick_todo(todo_id: int, data: Tick, user: User):
 async def delete_todo(todo_id: int, user: User):
     _own_todo(user["id"], todo_id)
     db.run("DELETE FROM checklist WHERE id=?", todo_id)
+    return {}
+
+
+# ---------- what the trip cost ----------
+
+@app.get("/api/trips/{trip_id}/spending")
+async def trip_spending(trip_id: int, user: User):
+    return spending.summary(user["id"], trip_id)
+
+
+@app.post("/api/trips/{trip_id}/people")
+async def new_person(trip_id: int, data: PersonIn, user: User):
+    return {"id": spending.add_person(user["id"], trip_id, data)}
+
+
+@app.put("/api/people/{person_id}")
+async def rename_person(person_id: int, data: PersonIn, user: User):
+    spending.rename_person(user["id"], person_id, data)
+    return {}
+
+
+@app.delete("/api/people/{person_id}")
+async def remove_person(person_id: int, user: User):
+    spending.remove_person(user["id"], person_id)
+    return {}
+
+
+@app.post("/api/trips/{trip_id}/expenses")
+async def new_expense(trip_id: int, data: ExpenseIn, user: User):
+    return {"id": spending.add_expense(user["id"], trip_id, data)}
+
+
+@app.put("/api/expenses/{expense_id}")
+async def edit_expense(expense_id: int, data: ExpenseIn, user: User):
+    spending.change_expense(user["id"], expense_id, data)
+    return {}
+
+
+@app.delete("/api/expenses/{expense_id}")
+async def delete_expense(expense_id: int, user: User):
+    spending.remove_expense(user["id"], expense_id)
     return {}
 
 

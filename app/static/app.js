@@ -62,6 +62,7 @@ const act = (label, fn, props = {}) => {
 };
 
 const money = (n, cur) => `${cur} ${Math.round(n).toLocaleString("en")}`;
+const cash = (n, cur) => `${n < 0 ? "-" : ""}${cur && cur + " "}${Math.abs(n).toLocaleString("en", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 const nice = (d, opt = { day: "numeric", month: "short", year: "numeric" }) =>
   d ? new Date(d.length === 10 ? d + "T12:00" : d).toLocaleDateString(locale(), opt) : "";
 const when = d => d ? new Date(d).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : T("never");
@@ -86,6 +87,10 @@ const F = {
     ["adults", "Adults", "number", { min: 1, max: 9 }], ["cabin", "Cabin", ["economy", "premium_economy", "business", "first"]],
     ["max_stops", "Stops", [["", "Any"], ["0", "Direct only"], ["1", "Up to 1"], ["2", "Up to 2"]]],
     ["target_price", "Alert me at or below (total)", "number"], ["currency", "Currency", "text", { maxlength: 3 }]],
+  // Labels only: the expense form is built by hand, below.
+  expense: [["title", "What"], ["amount", "Amount"], ["currency", "Currency"], ["rate", "Exchange rate"], ["category", "Category"],
+    ["payer_id", "Paid by"], ["to_id", "Paid to"], ["day", "Date"], ["shares", "Split"]],
+  person: [["name", "Name", "text", { required: true, maxlength: 60 }]],
 };
 
 function form(title, fields, values, saveLabel, save, extra) {
@@ -183,6 +188,11 @@ async function tripsPage() {
       h("p", {}, T("Import a plan you already have, such as an agency quote, a spreadsheet or a booking email. Or start one from scratch.")))];
 }
 
+function tripTabs(id, on) {
+  return h("nav", { class: "tabs noprint", "aria-label": T("Trip") }, [["plan", "", T("Plan")], ["spending", "/spending", T("Spending")]].map(([k, path, name]) =>
+    h("a", { href: `#/trips/${id}${path}`, "aria-current": k === on ? "page" : null }, name)));
+}
+
 async function tripPage(id) {
   const [t, watches] = await Promise.all([api("GET", `/api/trips/${id}`), api("GET", "/api/watches")]);
   const base = `/api/trips/${id}`;
@@ -195,7 +205,7 @@ async function tripPage(id) {
   const s = t.spend;
 
   return [h("div", { class: "head" }, h("div", {}, h("h1", {}, t.title),
-    h("p", { class: "soft" }, commas([t.destination, span(t)]))),
+    h("p", { class: "soft" }, commas([t.destination, span(t)])), tripTabs(id, "plan")),
     h("div", { class: "row noprint" }, act(T("Add to the plan"), () => editItem({ day: t.start_date, kind: "activity" }), { class: "main" }),
       h("a", { class: "button", href: `#/import/${id}` }, T("Import into this trip")),
       act(T("Edit trip"), () => form(T("Edit trip"), F.trip, t, T("Save"), async v => { await api("PUT", base, v); render(); },
@@ -223,7 +233,9 @@ async function tripPage(id) {
       h("section", { class: "sheet stack" }, h("h2", {}, T("Costs")), h("dl", { class: "money" },
         h("dt", {}, T("Planned")), h("dd", {}, money(s.planned, s.currency)), h("dt", {}, T("Already booked")), h("dd", {}, money(s.booked, s.currency)),
         s.budget && [h("dt", {}, T("Budget")), h("dd", {}, money(s.budget, s.currency)),
-          h("dt", {}, h("strong", {}, s.budget >= s.planned ? T("Left") : T("Over by"))), h("dd", {}, h("strong", {}, money(Math.abs(s.budget - s.planned), s.currency)))])),
+          h("dt", {}, h("strong", {}, s.budget >= s.planned ? T("Left") : T("Over by"))), h("dd", {}, h("strong", {}, money(Math.abs(s.budget - s.planned), s.currency)))],
+        t.spent !== 0 && [h("dt", {}, T("Actually spent")), h("dd", {}, cash(t.spent, t.currency)), h("dt", {}, T("My share")), h("dd", {}, cash(t.my_spent, t.currency))]),
+        h("p", {}, h("a", { href: `#/trips/${id}/spending` }, T("See spending")))),
       h("section", { class: "sheet stack" }, h("h2", {}, T("Fares for this trip")),
         watches.filter(w => w.trip_id === t.id).map(w => h("p", {}, h("a", { href: "#/fares" }, route(w)), ": ",
           w.stats ? money(w.stats.current, w.currency) + (w.stats.simulated ? " " + T("(simulated)") : "") : T("not checked yet"))),
@@ -241,6 +253,127 @@ async function tripPage(id) {
           toast(sentences([T("Calendar: {a} added, {b} updated.", { a: r.created, b: r.updated }), r.skipped && T("{n} without a date left out.", { n: r.skipped })])); }, { busy: T("Adding…") }),
         h("a", { class: "button", href: `${base}/trip.ics` }, T("Download calendar file")), act(T("Print"), () => window.print())),
         !me.features.calendar && !me.demo && h("p", { class: "small soft" }, h("a", { href: "#/settings" }, T("Connect Google Calendar")), " ", T("to add the plan in one press.")))))];
+}
+
+// ---------- spending ----------
+
+const CATS = { flight: ["✈️", "Flight"], hotel: ["🏨", "Hotel"], transport: ["🚆", "Transport"], food: ["🍜", "Food"],
+  activity: ["🎟️", "Activity"], shopping: ["🛍️", "Shopping"], fees: ["🧾", "Tax and fees"], other: ["💴", "Other"] };
+const SPLITS = [["equal", "Equally"], ["shares", "By shares"], ["amounts", "By amount"]];
+const KINDS = [["expense", "Expense"], ["income", "Income"], ["transfer", "Transfer"]];
+const cents = cur => { try { return new Intl.NumberFormat("en", { style: "currency", currency: cur }).resolvedOptions().maximumFractionDigits; } catch { return 2; } };
+const todayIso = () => new Date().toLocaleDateString("en-CA");
+let look = { by: "categories", who: "total" };
+
+function seg(label, options, value, change) {
+  return h("div", { class: "langs", role: "group", "aria-label": label }, options.map(([k, name]) =>
+    h("button", { type: "button", "aria-pressed": String(k === value), onclick: () => change(k) }, name)));
+}
+
+function expenseForm(s, e, done) {
+  const cur = s.trip.currency, v = { ...e, shares: e.shares || Object.fromEntries(s.people.map(p => [p.id, 1])) };
+  const pick = (options, value) => { const el = h("select", {}, options.map(([k, n]) => h("option", { value: k }, n))); el.value = String(value); return el; };
+  const names = s.people.map(p => [p.id, p.name]), other = s.people.find(p => p.id !== v.payer_id);
+  const title = h("input", { required: true, maxlength: 200, value: v.title || "" }), amount = h("input", { type: "number", required: true, min: 0, step: "any", inputmode: "decimal", value: v.amount ?? "" });
+  const currency = h("input", { maxlength: 3, required: true, value: v.currency || cur }), rate = h("input", { type: "number", min: 0, step: "any", value: v.rate && v.currency !== cur ? v.rate : s.rates[v.currency] ?? "" });
+  const category = pick(Object.entries(CATS).map(([k, [icon, n]]) => [k, `${icon} ${T(n)}`]), v.category), day = h("input", { type: "date", required: true, value: v.day });
+  const payer = pick(names, v.payer_id), to = pick(names, v.to_id || (other || s.people[0]).id), split = pick(SPLITS.map(([k, n]) => [k, T(n)]), v.split || "equal");
+  const rows = s.people.map(p => { const w = v.shares[p.id];
+    const on = h("input", { type: "checkbox", checked: !!w }), part = h("input", { type: "number", min: 0, step: "any", value: split.value === "equal" ? "" : w ?? "", "aria-label": T("Share for {x}", { x: p.name }) }), gets = h("span", { class: "soft" });
+    return { p, on, part, gets, el: h("li", {}, h("label", { class: "check" }, on, p.name), part, gets) }; });
+  const label = (name, el, wide) => h("label", { class: wide ? "wide" : "" }, h("span", {}, T(F.expense.find(f => f[0] === name)[1])), el);
+  const box = { rate: h("label", {}, h("span"), rate), category: label("category", category), to: label("to_id", to), payer: label("payer_id", payer),
+    split: h("fieldset", { class: "wide" }, h("legend", {}, T("Split")), split, h("ul", { class: "splits" }, rows.map(r => r.el))) };
+  const kinds = h("div"), sum = h("p", { class: "small soft" }), problem = h("p", { class: "problem", role: "alert" });
+  const code = () => currency.value.trim().toUpperCase();
+  const weights = () => Object.fromEntries(rows.map(r => [r.p.id, split.value === "equal" ? Number(r.on.checked) : Number(r.part.value) || 0]));
+  const show = () => {
+    const kind = v.kind, c = code(), n = Number(amount.value) || 0, w = weights(), all = Object.values(w).reduce((a, b) => a + b, 0);
+    kinds.replaceChildren(seg(T("Type"), KINDS.map(([k, x]) => [k, T(x)]), kind, k => { v.kind = k; show(); }));
+    box.rate.hidden = c.length !== 3 || c === cur; box.rate.firstChild.textContent = T("1 {a} in {b}", { a: c, b: cur });
+    box.to.hidden = kind !== "transfer"; box.split.hidden = box.category.hidden = kind === "transfer";
+    box.payer.firstChild.textContent = kind === "income" ? T("Received by") : T("Paid by");
+    for (const r of rows) {
+      r.on.hidden = split.value !== "equal"; r.part.hidden = split.value === "equal";
+      r.gets.hidden = split.value === "amounts";
+      r.gets.textContent = all && w[r.p.id] ? cash(Number((n * w[r.p.id] / all).toFixed(cents(c))), c) : "";
+    }
+    const left = Math.round((n - all) * 100) / 100;
+    sum.textContent = kind !== "transfer" && split.value === "amounts" && left ? (left > 0 ? T("{x} still to divide", { x: cash(left, c) }) : T("{x} too much", { x: cash(-left, c) })) : "";
+  };
+  split.addEventListener("change", () => { const n = Number(amount.value) || 0, on = rows.filter(r => r.on.checked).length || 1;
+    for (const r of rows) r.part.value = split.value === "shares" ? Number(r.on.checked) : r.on.checked ? Math.floor(n / on * 100) / 100 : 0; show(); });
+  currency.addEventListener("change", () => { rate.value = s.rates[code()] ?? ""; show(); });
+  const go = h("button", { class: "main" }, T("Save")), heading = e.id ? T("Edit expense") : T("Add expense"), d = h("dialog", { "aria-label": heading });
+  d.append(h("form", { oninput: show, onsubmit: async ev => {
+    ev.preventDefault(); go.disabled = true;
+    const body = { kind: v.kind, title: title.value, category: category.value, day: day.value, amount: Number(amount.value), currency: currency.value, rate: box.rate.hidden ? null : Number(rate.value) || null,
+      payer_id: Number(payer.value), to_id: v.kind === "transfer" ? Number(to.value) : null, split: split.value, shares: v.kind === "transfer" ? {} : weights(), item_id: v.item_id ?? null };
+    try { await (e.id ? api("PUT", `/api/expenses/${e.id}`, body) : api("POST", `/api/trips/${s.trip.id}/expenses`, body)); d.close(); done(); }
+    catch (x) { problem.textContent = x.message; } finally { go.disabled = false; }
+  } }, h("h2", {}, heading), kinds, h("div", { class: "fields" }, label("title", title, true), label("amount", amount), label("currency", currency), box.rate, box.category, box.payer, box.to, label("day", day), box.split), sum, problem,
+    h("div", { class: "row" }, go, h("button", { type: "button", onclick: () => d.close() }, T("Cancel")),
+      e.id && act(T("Delete"), async () => { await api("DELETE", `/api/expenses/${e.id}`); d.close(); done(); }, { class: "quiet bad" }))));
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d); show(); d.showModal();
+}
+
+function breakdown(s) {
+  const box = h("section", { class: "sheet stack" });
+  const show = () => {
+    const rows = s[look.by].filter(r => r.total || r.mine), total = look.who === "mine" ? s.mine : s.total, top = Math.max(...rows.map(r => r[look.who]), 0);
+    box.replaceChildren(h("h2", {}, T("Where the money went")), h("div", { class: "row" },
+      seg(T("Group by"), [["categories", T("Category")], ["days", T("Day")]], look.by, k => { look.by = k; show(); }),
+      s.people.length > 1 ? seg(T("Whose spending"), [["total", T("Everyone")], ["mine", T("Just me")]], look.who, k => { look.who = k; show(); }) : ""),
+    h("ul", { class: "bars" }, rows.map(r => {
+      const n = r[look.who], fill = h("i"); fill.style.width = `${top > 0 ? Math.max(n, 0) / top * 100 : 0}%`;
+      return h("li", {}, h("span", {}, look.by === "days" ? nice(r.key, { weekday: "short", day: "numeric", month: "short" }) : `${CATS[r.key][0]} ${T(CATS[r.key][1])}`),
+        h("span", {}, cash(n, s.trip.currency), total > 0 && n > 0 && h("span", { class: "soft small" }, ` ${Math.round(n / total * 100)}%`)), h("div", { class: "track", "aria-hidden": "true" }, fill)); })));
+  };
+  show();
+  return box;
+}
+
+async function spendingPage(id) {
+  const s = await api("GET", `/api/trips/${id}/spending`), t = s.trip, cur = t.currency, me_ = s.people.find(p => p.is_me);
+  const name = pid => s.people.find(p => p.id === pid).name, fresh = { kind: "expense", category: "food", day: t.end_date && t.end_date < todayIso() ? t.end_date : todayIso(), payer_id: me_.id };
+  const add = e => expenseForm(s, { ...fresh, ...e }, render);
+  const person = p => form(p ? T("Rename") : T("Add a traveller"), F.person, p || {}, T("Save"), async v => {
+    await (p ? api("PUT", `/api/people/${p.id}`, v) : api("POST", `/api/trips/${id}/people`, v)); render(); },
+    p && !p.is_me && (d => act(T("Remove"), async () => { await api("DELETE", `/api/people/${p.id}`); d.close(); render(); }, { class: "quiet bad" })));
+  const says = { expense: "Paid by {x}", income: "Received by {x}", transfer: "{x} paid {y}" };
+  const line = e => h("li", {}, h("button", { type: "button", class: "expense", onclick: () => add(e) },
+    h("span", { class: "icon", "aria-hidden": "true" }, e.kind === "transfer" ? "🔁" : e.kind === "income" ? "💰" : CATS[e.category][0]),
+    h("span", {}, h("strong", {}, e.title), h("span", { class: "soft small" }, commas([T(says[e.kind], { x: name(e.payer_id), y: e.to_id && name(e.to_id) }),
+      e.kind !== "transfer" && s.people.length > 1 && T("my share {x}", { x: cash((e.kind === "income" ? -1 : 1) * (e.parts[me_.id] || 0), cur) })]))),
+    h("span", { class: "sum" }, h("strong", {}, cash(e.kind === "income" ? -e.value : e.value, cur)), e.currency !== cur && h("span", { class: "soft small" }, cash(e.amount, e.currency)))));
+  const listing = h("div", { class: "stack" }), search = h("input", { type: "search", "aria-label": T("Search expenses"), placeholder: T("Search expenses"), oninput: () => fill() });
+  const fill = () => {
+    const q = search.value.trim().toLowerCase(), days = new Map();
+    for (const e of s.expenses) if (`${e.title} ${name(e.payer_id)} ${T(CATS[e.category][1])}`.toLowerCase().includes(q)) days.set(e.day, [...(days.get(e.day) || []), e]);
+    listing.replaceChildren(...[...days].map(([d, es]) => h("section", {}, h("h3", {}, nice(d)), h("ul", { class: "expenses" }, es.map(line)))));
+    if (!days.size) listing.append(h("p", {}, s.expenses.length ? T("Nothing found.") : T("No expenses yet. Add what you've paid, and the app works out each person's share.")));
+  };
+  fill();
+  return [h("div", { class: "head" }, h("div", {}, h("h1", {}, t.title), h("p", { class: "soft" }, commas([t.destination, span(t)])), tripTabs(id, "spending")),
+    act(T("Add expense"), () => add({}), { class: "main" })),
+  h("dl", { class: "sheet totals" }, [[T("My share"), s.mine], [T("Total spent"), s.total],
+    t.budget && [t.budget >= s.total ? T("Budget left") : T("Over budget by"), Math.abs(t.budget - s.total)]].filter(Boolean).map(([k, n]) => h("div", {}, h("dt", { class: "soft" }, k), h("dd", { class: "price" }, cash(n, cur))))),
+  h("div", { class: "two" }, h("div", { class: "sheet stack" }, s.expenses.length > 5 && search, listing),
+    h("div", { class: "stack" },
+      h("section", { class: "sheet stack" }, h("h2", {}, T("Who owes whom")),
+        s.people.length > 1 && (s.settle.length ? h("ul", { class: "stack" }, s.settle.map(x => h("li", { class: "todo" }, h("span", {}, T("{a} pays {b}", { a: name(x.from_id), b: name(x.to_id) }), " ", h("strong", { class: "nowrap" }, cash(x.amount, cur))),
+          act(T("Mark as paid"), async () => { await api("POST", `/api/trips/${id}/expenses`, { kind: "transfer", title: T("Settled up"), day: todayIso(), amount: x.amount, payer_id: x.from_id, to_id: x.to_id }); render(); }, { class: "quiet" }))))
+          : h("p", {}, T("All square. Nobody owes anything."))),
+        s.people.length > 1 ? h("div", { class: "scroll" }, h("table", { class: "figures" }, h("thead", {}, h("tr", {}, [T("Traveller"), T("Paid"), T("Share"), T("Balance")].map(x => h("th", {}, x)))),
+          h("tbody", {}, s.people.map(p => h("tr", {}, h("td", {}, h("button", { type: "button", class: "quiet", "aria-label": T("Edit {x}", { x: p.name }), onclick: () => person(p) }, p.name)), [p.paid, p.share, p.balance].map(n => h("td", {}, cash(n, "")))))))
+          , h("p", { class: "small soft" }, T("In {x}. A minus balance means that person owes money.", { x: cur })))
+          : h("p", { class: "soft" }, T("Travelling with others? Add them to split costs.")),
+        h("div", {}, act(T("Add a traveller"), () => person()))),
+      s.expenses.some(e => e.kind !== "transfer") && breakdown(s),
+      s.unrecorded.length > 0 && h("section", { class: "sheet stack" }, h("h2", {}, T("Booked, not recorded yet")), h("ul", {}, s.unrecorded.map(i => h("li", { class: "todo" },
+        h("span", {}, i.title, " ", h("span", { class: "soft" }, cash(i.cost, i.currency || cur))),
+        act(T("Record"), () => add({ title: i.title, amount: i.cost, currency: i.currency || cur, category: CATS[i.kind] ? i.kind : "other", item_id: i.id, ...(i.day && { day: i.day }) }), { class: "quiet", "aria-label": T("Record {x}", { x: i.title }) })))))))];
 }
 
 function importPage(tripId) {
@@ -423,7 +556,7 @@ async function assistantPage() {
     confirmBox(T("Delete this chat here and at Anthropic?"), T("Delete chat"), async () => { await api("DELETE", "/api/chat"); render(); }), { class: "quiet bad" })),
   !first.enabled && h("p", { class: "sheet note warning" }, T("Add ANTHROPIC_API_KEY to the .env file to use the assistant.")),
   !first.messages.length && h("div", { class: "sheet stack" }, h("p", {}, T("It can read and change your trips and fare watches. It can't book, pay, delete or email. For example:")),
-    h("ul", { class: "stack" }, [T("Which nights in my next trip have no hotel?"), T("Watch Hong Kong to Osaka for Easter, direct only, alert me under HK$2,500"), T("Is now a good time to buy my Tokyo flight?")].map(x =>
+    h("ul", { class: "stack" }, [T("Which nights in my next trip have no hotel?"), T("I paid HK$320 for lunch today, split it with everyone"), T("Watch Hong Kong to Osaka for Easter, direct only, alert me under HK$2,500"), T("Is now a good time to buy my Tokyo flight?")].map(x =>
       h("li", {}, act(x, () => { box.value = x; box.focus(); }))))),
   talk, h("form", { class: "compose", onsubmit: async e => { e.preventDefault(); send.disabled = true;
     try { show(await api("POST", "/api/chat", { text: box.value })); box.value = ""; poll(); } catch (x) { toast(x.message); send.disabled = false; } } }, box, send)];
@@ -467,12 +600,12 @@ function bar() {
 }
 let turn = 0, last = "";
 async function render() {
-  const mine = ++turn, here = location.hash, [, page, id] = here.split("/");
+  const mine = ++turn, here = location.hash, [, page, id, part] = here.split("/");
   try {
     me = await api("GET", "/api/me");
     if (!me.lang) await api("PUT", "/api/language", { lang });  // first sign-in: keep what was picked on the way in
     useLang(me.lang || lang); bar();
-    const pages = { trips: () => id ? tripPage(id) : tripsPage(), import: () => importPage(id), fares: faresPage, assistant: assistantPage, alerts: alertsPage, settings: settingsPage };
+    const pages = { trips: () => part === "spending" ? spendingPage(id) : id ? tripPage(id) : tripsPage(), import: () => importPage(id), fares: faresPage, assistant: assistantPage, alerts: alertsPage, settings: settingsPage };
     const kids = await (pages[page] || tripsPage)();
     if (mine !== turn) return;
     view.replaceChildren(...kids.flat().filter(Boolean));

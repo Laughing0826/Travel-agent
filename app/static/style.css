@@ -97,6 +97,30 @@ dialog form { display: grid; gap: 1.25rem; }
   vertical-align: -1px; }
 .key i.full { background: var(--line); }
 
+.tabs { display: flex; gap: 1.5rem; margin-top: .75rem; }
+.tabs a { padding: .4rem 0; text-decoration: none; border-bottom: 4px solid transparent; }
+.tabs a:hover { border-color: var(--rule); }
+.tabs a[aria-current] { border-color: var(--line); font-weight: 700; }
+.totals { display: flex; flex-wrap: wrap; gap: 1rem 3rem; margin: 0 0 1.5rem; }
+.expenses li + li { border-top: 1px solid var(--rule); }
+.expense { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: .75rem; align-items: center; width: 100%; text-align: left;
+  border: 0; border-radius: 0; padding: .7rem .25rem; font-weight: 400; }
+.expense > span { display: grid; overflow-wrap: anywhere; white-space: normal; }
+.expense .icon { font-size: 1.4rem; }
+.expense .sum { text-align: right; font-variant-numeric: tabular-nums; }
+.bars { display: grid; gap: .8rem; }
+.bars li { display: grid; grid-template-columns: 1fr auto; gap: .15rem 1rem; font-variant-numeric: tabular-nums; }
+.track { grid-column: 1 / -1; height: 10px; }
+.track i { display: block; height: 100%; background: var(--line); border-radius: 0 4px 4px 0; }
+.figures th:not(:first-child), .figures td:not(:first-child) { text-align: right; }
+.figures td { vertical-align: middle; }
+.nowrap { white-space: nowrap; }
+.figures td:first-child button { padding-left: 0; white-space: normal; text-align: left; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: .5rem; }
+legend { font-size: .9rem; font-weight: 600; padding: 0 0 .25rem; }
+.splits li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .75rem; align-items: center; min-height: 2.9rem; border-top: 1px solid var(--rule); }
+.splits input[type=number] { width: 7rem; }
+
 .trips a { display: grid; grid-template-columns: 8.5rem 1fr auto; gap: .25rem 1rem; text-decoration: none; padding: 1rem 1.25rem;
   background: var(--sheet); border-left: 6px solid var(--line); align-items: baseline; }
 .trips li + li { margin-top: 3px; }

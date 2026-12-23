@@ -95,6 +95,47 @@ class ItemIn(Strict):
         return self
 
 
+Category = Literal["flight", "hotel", "transport", "food", "activity", "shopping", "fees", "other"]
+Paid = Annotated[float, Field(gt=0, le=1e9)]
+Rate = Annotated[float, Field(gt=0, le=1e6, description="How much one unit of `currency` is worth in the trip's currency")]
+
+
+class PersonIn(Strict):
+    name: str = Field(min_length=1, max_length=60)
+
+
+class ExpenseIn(Strict):
+    kind: Literal["expense", "income", "transfer"] = "expense"
+    title: str = Field(min_length=1, max_length=200)
+    category: Category = "other"
+    day: Day
+    amount: Paid
+    currency: Optional[Currency] = None
+    rate: Optional[Rate] = None
+    payer_id: int
+    to_id: Optional[int] = None
+    split: Literal["equal", "shares", "amounts"] = "equal"
+    shares: dict[int, Annotated[float, Field(ge=0, le=1e9)]] = Field(default_factory=dict, max_length=50)
+    item_id: Optional[int] = None
+
+    @model_validator(mode="after")
+    def _shared(self):
+        if self.kind == "transfer":
+            if not self.to_id or self.to_id == self.payer_id:
+                raise ValueError(tr("choose two different people for a transfer"))
+            self.shares = {}
+            return self
+        self.to_id = None
+        if self.split == "equal":
+            self.shares = {p: 1 for p, w in self.shares.items() if w}
+        if not any(self.shares.values()):
+            raise ValueError(tr("choose who shares this"))
+        if self.split == "amounts" and abs(sum(self.shares.values()) - self.amount) >= 0.005:
+            raise ValueError(tr("the amounts add up to {a}, not {b}", a=f"{sum(self.shares.values()):,.2f}",
+                                b=f"{self.amount:,.2f}"))
+        return self
+
+
 class WatchIn(Strict):
     trip_id: Optional[int] = None
     origin: Airports
