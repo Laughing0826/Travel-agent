@@ -34,13 +34,14 @@ Copy `.env.example` to `.env`, then fill it in.
 
 ### 1. Google sign-in
 
-In the [Google Cloud console](https://console.cloud.google.com/):
+Sign in to the [Google Auth Platform](https://console.cloud.google.com/auth/overview) with the Google account you'll use in the app.
 
-1. Create a project. Enable the **Google Calendar API**, **Gmail API** and **Google Drive API**.
-2. Set up the OAuth consent screen with user type **External**.
-3. Create an OAuth client of type **Web application**. Add this redirect URI: `http://localhost:8000/auth/callback` (or `https://your-address/auth/callback`).
-4. Put the client ID and secret in `.env`, and your Google address in `ALLOWED_EMAILS`. Nobody else can sign in.
-5. Set the publishing status to **In production**. While it's "Testing", Google ends the connection every 7 days. Google will show an "unverified app" warning because this is your own private app; choose Advanced to continue.
+1. Press **Get started** and choose the **Personal** audience if only you will use the app. Personal apps have no "unverified app" warning and no 7-day expiry, but only the account that created the app can sign in, and the choice can't be changed later.
+2. Create an OAuth client of type **Web application**. Under authorized redirect URIs add `http://localhost:8000/auth/callback` (or `https://your-address/auth/callback`). It must match exactly.
+3. Copy the client ID and secret into `.env` straight away: the secret is shown only once. Put your Google address in `ALLOWED_EMAILS`. Nobody else can sign in.
+4. In the same project, enable the [Calendar](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com), [Gmail](https://console.cloud.google.com/apis/library/gmail.googleapis.com) and [Drive](https://console.cloud.google.com/apis/library/drive.googleapis.com) APIs. Plain sign-in works without them.
+
+If Personal isn't offered, or several people will sign in, choose **External** and then press **Publish app** under Audience. While it's "Testing", Google ends Calendar, Gmail and Drive connections after 7 days. Once published, Google shows an "unverified app" warning because this is your own private app; choose Advanced to continue.
 
 A school or work Google account may block apps like this one. If so, use a personal account.
 
