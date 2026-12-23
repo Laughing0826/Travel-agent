@@ -648,3 +648,17 @@ def test_receipt_request_through_the_real_sdk(user, monkeypatch):
     got = asyncio.run(ai.read_receipt("image/jpeg", JPEG, trips.owned_trip(user, make_trip(user))))
     assert got["title"] == "セイコーマート" and got["amount"] == 1234
     assert sent["messages"][0]["content"][0]["type"] == "image" and sent["output_config"]["format"]["type"] == "json_schema"
+
+
+@pytest.mark.parametrize("env, expected", [
+    ({"RENDER_EXTERNAL_URL": "https://x.onrender.com"}, "https://x.onrender.com"),
+    ({"RENDER_EXTERNAL_URL": "https://x.onrender.com", "BASE_URL": "https://trips.example/"}, "https://trips.example"),
+    ({"BASE_URL": ""}, "http://localhost:8000")])
+def test_address_comes_from_the_host(env, expected):
+    import os
+    import subprocess
+    import sys
+    clean = {k: v for k, v in os.environ.items() if k not in ("BASE_URL", "RENDER_EXTERNAL_URL")}
+    out = subprocess.run([sys.executable, "-c", "from app import config; print(config.BASE_URL)"],
+                         env=clean | {"BASE_URL": ""} | env, capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == expected

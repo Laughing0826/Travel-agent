@@ -70,6 +70,17 @@ docker compose up -d --build
 
 Fares are only checked while the app is running, so use a computer or server that stays on. To reach it from your phone, put it behind an HTTPS address, and change `BASE_URL` and the redirect URI to match. Keep it to one process: the monitor runs inside it.
 
+### Or host it on Render, for use from your phone
+
+[`render.yaml`](render.yaml) describes the server and its storage. It costs about US$7.25 a month (check [Render's prices](https://render.com/pricing)); Claude and SerpApi are billed separately.
+
+1. In the [Render dashboard](https://dashboard.render.com/), choose **New > Blueprint**, connect this repository and pick the branch.
+2. Fill in the values it asks for: your Google address, the Google client ID and secret, and the SerpApi and Claude keys. The last two can be added later under **Environment**.
+3. When it's running, copy its address, such as `https://travel-agent-xxxx.onrender.com`. In your Google client, add that address followed by `/auth/callback` as another redirect URI.
+4. Open the address and sign in.
+
+Each push to that branch restarts the app with the new version. Trips and receipts are kept. If you use your own domain, set `BASE_URL` to it and add its redirect URI too.
+
 ## Good to know
 
 - The site scan finds offers on pages that search engines have indexed. It isn't a live price check, so confirm on the site. Only links from the listed sites are shown.

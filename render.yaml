@@ -1,0 +1,28 @@
+# Hosting on Render: New > Blueprint, then choose this repository and branch.
+# Values marked "sync: false" are secrets. Render asks for them; they never go in this file.
+services:
+  - type: web
+    name: travel-agent
+    runtime: docker
+    region: singapore # the closest to Hong Kong; can't be changed later
+    plan: starter # the free plan can't keep data
+    healthCheckPath: /healthz
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ALLOWED_EMAILS
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: SERPAPI_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
