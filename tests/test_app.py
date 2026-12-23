@@ -557,3 +557,94 @@ def test_assistant_records_an_expense(user):
     assert s["total"] == 3000 and s["mine"] == 1500 and s["settle"][0]["amount"] == 1500
     with pytest.raises(ValueError, match="Travellers"):
         run("add_expense", trip_id=t, title="Tea", amount=1, day=day(60), paid_by="Nobody")
+
+
+# ---------- receipt photos ----------
+
+JPEG = b"\xff\xd8\xff\xe0" + b"0" * 200
+
+
+def _receipt(**kw):
+    return ai.ReadReceipt(**{"is_receipt": True, "title": "セイコーマート", "total": 1234, "currency": "jpy",
+                             "day": trips.today().isoformat(), "category": "food", "unsure": None} | kw)
+
+
+def test_receipt_stays_with_its_expense(web):
+    t, me, alex, add, now = _group(web)
+    send = lambda data=JPEG: web.post(f"/api/trips/{t}/receipts", files={"file": ("r.jpg", data, "image/jpeg")})
+    r = send().json()["id"]
+    e = add(amount=100, receipt_id=r).json()["id"]
+    assert now()["expenses"][0]["receipt_id"] == r
+    shown = web.get(f"/api/receipts/{r}")
+    assert shown.content == JPEG and shown.headers["content-type"] == "image/jpeg"
+    assert shown.headers["x-content-type-options"] == "nosniff"
+    assert add(amount=5, receipt_id=r).status_code == 404  # already belongs to another expense
+    web.delete(f"/api/receipts/{r}")
+    assert web.get(f"/api/receipts/{r}").status_code == 200  # only unsaved photos can be dropped this way
+    r2, body = send().json()["id"], {"title": "y", "day": "2026-08-04", "amount": 1, "payer_id": me, "shares": {me: 1}}
+    assert web.put(f"/api/expenses/{e}", json=body | {"receipt_id": r2}).status_code == 200
+    assert web.get(f"/api/receipts/{r}").status_code == 404
+    web.delete(f"/api/expenses/{e}")
+    assert not db.rows("SELECT id FROM receipts")
+
+
+def test_receipt_uploads_are_checked_and_private(web, user, monkeypatch):
+    t, *_ = _group(web)
+    send = lambda data: web.post(f"/api/trips/{t}/receipts", files={"file": ("r.jpg", data, "image/jpeg")})
+    from app import spending
+    for bad in (b"<svg onload=alert(1)>", b"", JPEG + b"0" * spending.MAX_PHOTO):
+        assert send(bad).status_code == 400
+    r = send(JPEG).json()["id"]
+    assert web.post(f"/api/receipts/{r}/read").status_code == 502  # no Claude key: the photo is still kept
+    other = main.account("other@example.com", "Other")
+    with pytest.raises(trips.NotFound):
+        spending.owned_receipt(other, r)
+    db.run("UPDATE receipts SET created_at='2020-01-01T00:00:00+00:00'")
+    r2 = send(JPEG).json()["id"]
+    assert [x["id"] for x in db.rows("SELECT id FROM receipts")] == [r2]
+
+
+def test_receipt_values_are_sanity_checked(user, monkeypatch):
+    trip = trips.owned_trip(user, make_trip(user, currency="JPY"))
+
+    def read(**kw):
+        async def fake(system, content, shape):
+            assert content[0]["source"]["media_type"] == "image/jpeg" and "JPY" in content[1]["text"]
+            return _receipt(**kw), set()
+        monkeypatch.setattr(ai, "ask", fake)
+        return asyncio.run(ai.read_receipt("image/jpeg", JPEG, trip))
+    good = read()
+    assert (good["amount"], good["currency"], good["notes"]) == (1234, "JPY", [])
+    odd = read(total=-5, currency="yen!", day="0008-08-04", unsure="Faded.")
+    assert odd["amount"] is odd["currency"] is odd["day"] is None and len(odd["notes"]) == 3
+    with pytest.raises(ai.AIError):
+        read(is_receipt=False)
+
+
+def test_receipt_request_through_the_real_sdk(user, monkeypatch):
+    """The SDK builds the request and parses the stream; only the network is faked."""
+    import json
+    import anthropic
+    import httpx2
+    sent = {}
+
+    def answer(request):
+        sent.update(json.loads(request.content))
+        msg = {"id": "m", "type": "message", "role": "assistant", "model": config.MODEL, "content": [],
+               "stop_reason": None, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}
+        events = [
+            {"type": "message_start", "message": msg},
+            {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}},
+            {"type": "content_block_delta", "index": 0,
+             "delta": {"type": "text_delta", "text": _receipt().model_dump_json()}},
+            {"type": "content_block_stop", "index": 0},
+            {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": None},
+             "usage": {"output_tokens": 9}},
+            {"type": "message_stop"}]
+        return httpx2.Response(200, headers={"content-type": "text/event-stream"},
+                              text="".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events))
+    fake = anthropic.AsyncAnthropic(api_key="k", http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(answer)))
+    monkeypatch.setattr(ai, "client", lambda: fake)
+    got = asyncio.run(ai.read_receipt("image/jpeg", JPEG, trips.owned_trip(user, make_trip(user))))
+    assert got["title"] == "セイコーマート" and got["amount"] == 1234
+    assert sent["messages"][0]["content"][0]["type"] == "image" and sent["output_config"]["format"]["type"] == "json_schema"

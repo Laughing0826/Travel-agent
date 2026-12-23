@@ -116,6 +116,7 @@ dialog form { display: grid; gap: 1.25rem; }
 .figures td { vertical-align: middle; }
 .nowrap { white-space: nowrap; }
 .figures td:first-child button { padding-left: 0; white-space: normal; text-align: left; }
+.thumb { display: block; width: 72px; height: 72px; object-fit: cover; border-radius: 6px; border: 1px solid var(--rule); }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: .5rem; }
 legend { font-size: .9rem; font-weight: 600; padding: 0 0 .25rem; }
 .splits li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .75rem; align-items: center; min-height: 2.9rem; border-top: 1px solid var(--rule); }

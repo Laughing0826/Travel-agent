@@ -24,6 +24,7 @@ No single app here covers fares from Hong Kong, local promotions and the trip pl
 | Keep watching the fare after booking | TripIt |
 | Budget and checklist | Wanderlog |
 | Shared expenses, balances and settling up | Tricount, Wanderlog |
+| Receipt photos that fill in the expense | Added here |
 | Book or wait, with reasons | Hopper |
 | Usual price range on the chart | Google Flights |
 | Calendar sync | TripIt, Flighty |
@@ -38,4 +39,4 @@ No single app here covers fares from Hong Kong, local promotions and the trip pl
 4. **Install on a phone and work offline.** So the plan opens on the plane or without roaming.
 5. **Map view.** See each day's route and spot unnecessary back-and-forth.
 6. **Documents for each trip.** Tickets, insurance and passport copies in one place. Needs stronger protection than the app has now.
-7. **Receipts and live exchange rates.** Fill in an expense from a photo, and look up the rate for the day.
+7. **Live exchange rates.** Look up the rate for the day of each expense.

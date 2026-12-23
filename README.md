@@ -12,6 +12,7 @@ A personal travel agent that you sign in to with Google. It keeps the plan for e
 - **Hong Kong sites.** Claude searches airline, agency and deal sites such as Cathay Pacific, HK Express, Trip.com HK, Wing On Travel and hutchgo every 48 hours.
 - **Alerts.** Fare hits your target, new low, below the usual range, rising fast, or cheaper than you paid. Also reminders 14 and 3 days before a trip. By email too, if you turn that on.
 - **Spending.** Record who paid for what, split it equally, by shares or by exact amounts, and see your share, the total and who owes whom. Handles refunds, transfers and other currencies, with totals by category and day.
+- **Receipt photos.** Take a photo of a receipt in any language. Claude fills in the shop, amount, currency, date and category; you check it and save. The photo stays with the expense. You can also add a photo to an expense you saved earlier; its details stay as they are.
 - **Assistant.** Ask about your trips, spending and fares in either language, or tell it "I paid ¥3,000 for lunch, split with Alex". It can change plans and fare watches and add expenses. It can't book, pay, delete or email.
 - **Calendar.** Add a trip to Google Calendar, or download an `.ics` file.
 
@@ -79,7 +80,8 @@ Fares are only checked while the app is running, so use a computer or server tha
 ## Privacy
 
 - Trips, expenses, fares and chats are kept in a SQLite file in `data/`. The Google connection is stored encrypted with `SECRET_KEY`. Neither belongs in git, and `.gitignore` leaves them out.
-- Documents you import, fare details, and what you tell the assistant are sent to Anthropic. The assistant runs on Claude Managed Agents, a beta service that keeps the chat until you press Delete chat.
+- Receipt photos are shrunk in your browser, which also removes hidden location details, and are kept in the same SQLite file. Only you can open them.
+- Documents you import, receipt photos, fare details, and what you tell the assistant are sent to Anthropic. The assistant runs on Claude Managed Agents, a beta service that keeps the chat until you press Delete chat.
 - Routes and dates are sent to SerpApi.
 
 ## Development

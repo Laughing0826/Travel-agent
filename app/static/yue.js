@@ -42,6 +42,10 @@ export default {
   "Traveller": "旅伴", "Paid": "已付", "Share": "應付", "Balance": "結餘", "In {x}. A minus balance means that person owes money.": "以 {x} 計。結餘係負數，即係嗰位爭錢。",
   "Travelling with others? Add them to split costs.": "同其他人一齊去？加佢哋入嚟就可以夾錢。", "Booked, not recorded yet": "已訂但未記帳", "Record": "記帳", "Record {x}": "將 {x} 記帳",
   "I paid HK$320 for lunch today, split it with everyone": "今日食晏我俾咗 HK$320，同大家平均夾",
+  "Scan a receipt": "影收據", "Add receipt photo": "加收據相", "Change photo": "換相", "Remove photo": "移除相片", "Receipt photo": "收據相片", "Has a photo": "有相片", "Photo added. Save to keep it.": "已經加咗相，撳儲存就會保留。", "Adding the photo…": "加緊相…",
+  "This browser can't open that photo. Use a JPEG or PNG.": "瀏覽器開唔到呢張相，請用 JPEG 或者 PNG。",
+  "Photo added. Set ANTHROPIC_API_KEY and Claude can fill in the details for you.": "已經加咗相。設定 ANTHROPIC_API_KEY 之後，Claude 可以幫你填埋資料。",
+  "Claude is reading the receipt…": "Claude 睇緊張收據…", "Filled in from the photo. Check it before you save.": "已經根據相片填好，儲存之前請睇一睇。",
   // import
   "Keep {x}": "保留 {x}", "No date": "冇日期", "back {x}": "{x} 回程", "one way": "單程", "return": "來回",
   "Check it before saving": "儲存之前睇一睇", "No plan items were found in this document.": "文件入面搵唔到行程項目。",

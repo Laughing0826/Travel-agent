@@ -69,6 +69,12 @@ YUE = {
     "choose two different people for a transfer": "轉帳要揀兩個唔同嘅人",
     "choose who shares this": "請揀邊個一齊夾",
     "the amounts add up to {a}, not {b}": "各人金額加埋係 {a}，唔係 {b}",
+    "That photo doesn't exist.": "搵唔到呢張相。",
+    "That isn't a photo this app can open. Use a JPEG, PNG or WebP image.": "開唔到呢張相，請用 JPEG、PNG 或者 WebP 圖片。",
+    "That photo is too large.": "張相太大。",
+    "Claude couldn't find a receipt in this photo. Fill in the details yourself.": "Claude 喺相入面搵唔到收據，請自己填寫。",
+    "The total couldn't be read.": "睇唔到總金額。",
+    "The date couldn't be read.": "睇唔到日期。",
     # plan checks
     ", ": "、",
     "“{b}” starts before “{a}” ends on {day}.": "{day} 撞時間：「{a}」未完，「{b}」就開始。",

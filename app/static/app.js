@@ -270,7 +270,17 @@ function seg(label, options, value, change) {
     h("button", { type: "button", "aria-pressed": String(k === value), onclick: () => change(k) }, name)));
 }
 
-function expenseForm(s, e, done) {
+// Shrinks the photo before it's sent. Redrawing it also drops hidden details such as where it was taken.
+async function shrink(file) {
+  let img;
+  try { img = await createImageBitmap(file); } catch { throw new Error(T("This browser can't open that photo. Use a JPEG or PNG.")); }
+  const k = Math.min(1, 2000 / Math.max(img.width, img.height)), c = h("canvas");
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error(T("This browser can't open that photo. Use a JPEG or PNG."))), "image/jpeg", .85));
+}
+
+function expenseForm(s, e, done, scan) {
   const cur = s.trip.currency, v = { ...e, shares: e.shares || Object.fromEntries(s.people.map(p => [p.id, 1])) };
   const pick = (options, value) => { const el = h("select", {}, options.map(([k, n]) => h("option", { value: k }, n))); el.value = String(value); return el; };
   const names = s.people.map(p => [p.id, p.name]), other = s.people.find(p => p.id !== v.payer_id);
@@ -304,18 +314,47 @@ function expenseForm(s, e, done) {
   split.addEventListener("change", () => { const n = Number(amount.value) || 0, on = rows.filter(r => r.on.checked).length || 1;
     for (const r of rows) r.part.value = split.value === "shares" ? Number(r.on.checked) : r.on.checked ? Math.floor(n / on * 100) / 100 : 0; show(); });
   currency.addEventListener("change", () => { rate.value = s.rates[code()] ?? ""; show(); });
+  let photo = e.receipt_id ?? null, saved = false, turn = 0;
+  const typed = new Set(e.title ? [title] : []), said = h("p", { class: "small", role: "status" }), shown = h("div", { class: "row" });
+  const unsaved = id => { if (id && id !== e.receipt_id) api("DELETE", `/api/receipts/${id}`).catch(() => {}); };
+  const file = h("input", { type: "file", accept: "image/*", class: "vh", onchange: () => file.files[0] && attach(file.files[0]) });
+  const frame = () => shown.replaceChildren(...[
+    photo && h("a", { href: `/api/receipts/${photo}`, target: "_blank", rel: "noopener" }, h("img", { class: "thumb", src: `/api/receipts/${photo}`, alt: T("Receipt photo") })),
+    h("label", { class: "button" }, photo ? T("Change photo") : T("Add receipt photo"), file),
+    photo && act(T("Remove photo"), () => { unsaved(photo); photo = null; turn++; said.textContent = ""; frame(); }, { class: "quiet" })].filter(Boolean));
+  async function attach(f) {
+    const mine = ++turn; go.disabled = true; said.textContent = T("Adding the photo…");
+    try {
+      const body = new FormData(); body.append("file", await shrink(f), "receipt.jpg");
+      const { id } = await api("POST", `/api/trips/${s.trip.id}/receipts`, body);
+      if (mine !== turn || !d.open) return unsaved(id);
+      unsaved(photo); photo = id; frame(); go.disabled = false;
+      if (e.id) { said.textContent = T("Photo added. Save to keep it."); return; }  // never overwrite a saved expense
+      if (!me.ai) { said.textContent = T("Photo added. Set ANTHROPIC_API_KEY and Claude can fill in the details for you."); return; }
+      said.textContent = T("Claude is reading the receipt…");
+      const r = await api("POST", `/api/receipts/${id}/read`);
+      if (mine !== turn || !d.open) return;
+      const fill = (el, value) => { if (value !== null && !typed.has(el)) { el.value = value; return true; } };
+      fill(title, r.title); fill(amount, r.amount); fill(day, r.day); fill(category, r.category);
+      if (r.currency !== code() && fill(currency, r.currency)) rate.value = s.rates[code()] ?? "";
+      if (split.value === "amounts") { split.value = "equal"; }
+      show(); said.textContent = sentences([T("Filled in from the photo. Check it before you save."), ...r.notes]);
+      if (!box.rate.hidden && !rate.value) rate.focus();
+    } catch (x) { if (mine === turn) said.textContent = x.message; } finally { if (mine === turn) { go.disabled = false; file.value = ""; } }
+  }
   const go = h("button", { class: "main" }, T("Save")), heading = e.id ? T("Edit expense") : T("Add expense"), d = h("dialog", { "aria-label": heading });
-  d.append(h("form", { oninput: show, onsubmit: async ev => {
+  d.append(h("form", { oninput: ev => { typed.add(ev.target); show(); }, onsubmit: async ev => {
     ev.preventDefault(); go.disabled = true;
     const body = { kind: v.kind, title: title.value, category: category.value, day: day.value, amount: Number(amount.value), currency: currency.value, rate: box.rate.hidden ? null : Number(rate.value) || null,
-      payer_id: Number(payer.value), to_id: v.kind === "transfer" ? Number(to.value) : null, split: split.value, shares: v.kind === "transfer" ? {} : weights(), item_id: v.item_id ?? null };
-    try { await (e.id ? api("PUT", `/api/expenses/${e.id}`, body) : api("POST", `/api/trips/${s.trip.id}/expenses`, body)); d.close(); done(); }
+      payer_id: Number(payer.value), to_id: v.kind === "transfer" ? Number(to.value) : null, split: split.value, shares: v.kind === "transfer" ? {} : weights(), item_id: v.item_id ?? null, receipt_id: photo };
+    try { await (e.id ? api("PUT", `/api/expenses/${e.id}`, body) : api("POST", `/api/trips/${s.trip.id}/expenses`, body)); saved = true; d.close(); done(); }
     catch (x) { problem.textContent = x.message; } finally { go.disabled = false; }
-  } }, h("h2", {}, heading), kinds, h("div", { class: "fields" }, label("title", title, true), label("amount", amount), label("currency", currency), box.rate, box.category, box.payer, box.to, label("day", day), box.split), sum, problem,
+  } }, h("h2", {}, heading), shown, said, kinds, h("div", { class: "fields" }, label("title", title, true), label("amount", amount), label("currency", currency), box.rate, box.category, box.payer, box.to, label("day", day), box.split), sum, problem,
     h("div", { class: "row" }, go, h("button", { type: "button", onclick: () => d.close() }, T("Cancel")),
       e.id && act(T("Delete"), async () => { await api("DELETE", `/api/expenses/${e.id}`); d.close(); done(); }, { class: "quiet bad" }))));
-  d.addEventListener("close", () => d.remove());
-  document.body.append(d); show(); d.showModal();
+  d.addEventListener("close", () => { if (!saved) unsaved(photo); d.remove(); });
+  document.body.append(d); frame(); show(); d.showModal();
+  if (scan) file.click();
 }
 
 function breakdown(s) {
@@ -337,14 +376,14 @@ function breakdown(s) {
 async function spendingPage(id) {
   const s = await api("GET", `/api/trips/${id}/spending`), t = s.trip, cur = t.currency, me_ = s.people.find(p => p.is_me);
   const name = pid => s.people.find(p => p.id === pid).name, fresh = { kind: "expense", category: "food", day: t.end_date && t.end_date < todayIso() ? t.end_date : todayIso(), payer_id: me_.id };
-  const add = e => expenseForm(s, { ...fresh, ...e }, render);
+  const add = (e, scan) => expenseForm(s, { ...fresh, ...e }, render, scan);
   const person = p => form(p ? T("Rename") : T("Add a traveller"), F.person, p || {}, T("Save"), async v => {
     await (p ? api("PUT", `/api/people/${p.id}`, v) : api("POST", `/api/trips/${id}/people`, v)); render(); },
     p && !p.is_me && (d => act(T("Remove"), async () => { await api("DELETE", `/api/people/${p.id}`); d.close(); render(); }, { class: "quiet bad" })));
   const says = { expense: "Paid by {x}", income: "Received by {x}", transfer: "{x} paid {y}" };
   const line = e => h("li", {}, h("button", { type: "button", class: "expense", onclick: () => add(e) },
     h("span", { class: "icon", "aria-hidden": "true" }, e.kind === "transfer" ? "🔁" : e.kind === "income" ? "💰" : CATS[e.category][0]),
-    h("span", {}, h("strong", {}, e.title), h("span", { class: "soft small" }, commas([T(says[e.kind], { x: name(e.payer_id), y: e.to_id && name(e.to_id) }),
+    h("span", {}, h("strong", {}, e.title, e.receipt_id && h("span", { role: "img", "aria-label": T("Has a photo"), title: T("Has a photo") }, " 📷")), h("span", { class: "soft small" }, commas([T(says[e.kind], { x: name(e.payer_id), y: e.to_id && name(e.to_id) }),
       e.kind !== "transfer" && s.people.length > 1 && T("my share {x}", { x: cash((e.kind === "income" ? -1 : 1) * (e.parts[me_.id] || 0), cur) })]))),
     h("span", { class: "sum" }, h("strong", {}, cash(e.kind === "income" ? -e.value : e.value, cur)), e.currency !== cur && h("span", { class: "soft small" }, cash(e.amount, e.currency)))));
   const listing = h("div", { class: "stack" }), search = h("input", { type: "search", "aria-label": T("Search expenses"), placeholder: T("Search expenses"), oninput: () => fill() });
@@ -356,7 +395,7 @@ async function spendingPage(id) {
   };
   fill();
   return [h("div", { class: "head" }, h("div", {}, h("h1", {}, t.title), h("p", { class: "soft" }, commas([t.destination, span(t)])), tripTabs(id, "spending")),
-    act(T("Add expense"), () => add({}), { class: "main" })),
+    h("div", { class: "row" }, act(T("Scan a receipt"), () => add({}, true)), act(T("Add expense"), () => add({}), { class: "main" }))),
   h("dl", { class: "sheet totals" }, [[T("My share"), s.mine], [T("Total spent"), s.total],
     t.budget && [t.budget >= s.total ? T("Budget left") : T("Over budget by"), Math.abs(t.budget - s.total)]].filter(Boolean).map(([k, n]) => h("div", {}, h("dt", { class: "soft" }, k), h("dd", { class: "price" }, cash(n, cur))))),
   h("div", { class: "two" }, h("div", { class: "sheet stack" }, s.expenses.length > 5 && search, listing),

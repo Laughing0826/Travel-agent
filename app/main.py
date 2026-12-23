@@ -308,6 +308,28 @@ async def delete_expense(expense_id: int, user: User):
     return {}
 
 
+@app.post("/api/trips/{trip_id}/receipts")
+async def new_receipt(trip_id: int, user: User, file: UploadFile = File()):
+    return {"id": spending.add_receipt(user["id"], trip_id, await file.read(spending.MAX_PHOTO + 1))}
+
+
+@app.post("/api/receipts/{receipt_id}/read")
+async def read_receipt(receipt_id: int, user: User):
+    return await spending.read_receipt(user["id"], receipt_id)
+
+
+@app.get("/api/receipts/{receipt_id}")
+async def show_receipt(receipt_id: int, user: User):
+    r = spending.owned_receipt(user["id"], receipt_id)
+    return Response(r["data"], media_type=r["media"], headers={"Content-Disposition": "inline"})
+
+
+@app.delete("/api/receipts/{receipt_id}")
+async def drop_receipt(receipt_id: int, user: User):
+    spending.drop_unsaved_receipt(user["id"], receipt_id)
+    return {}
+
+
 @app.post("/api/trips/{trip_id}/calendar")
 async def sync_calendar(trip_id: int, user: User):
     return await google.sync_trip(user["id"], trip_id)

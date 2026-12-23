@@ -3,13 +3,17 @@
 Sums are done in whole cents (or whole yen), so shares always add up to the bill and balances to zero.
 """
 from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 
-from . import db, trips
+from . import ai, db, trips
 from .i18n import tr
 from .models import ExpenseIn, PersonIn
 
 NO_CENTS = {"JPY", "KRW", "VND", "ISK", "CLP", "PYG", "UGX", "XAF", "XOF", "XPF"}
+
+
+MAX_PHOTO = 3_500_000  # bytes; the page shrinks photos well below this before sending them
 
 
 def _scale(currency: str) -> int:
@@ -109,7 +113,7 @@ def owned_expense(user_id: int, expense_id: int) -> dict:
 
 
 def _save(trip: dict, data: ExpenseIn, expense_id: int | None) -> int:
-    values = data.model_dump(exclude={"shares"})
+    values = data.model_dump(exclude={"shares", "receipt_id"})
     values["currency"] = values["currency"] or trip["currency"]
     if values["currency"] == trip["currency"]:
         values["rate"] = 1
@@ -122,6 +126,10 @@ def _save(trip: dict, data: ExpenseIn, expense_id: int | None) -> int:
         raise trips.NotFound(tr("That traveller doesn't exist."))
     if data.item_id and not db.one("SELECT 1 AS x FROM items WHERE id=? AND trip_id=?", data.item_id, trip["id"]):
         raise trips.NotFound(tr("That plan item doesn't exist."))
+    if data.receipt_id and not db.one(
+            "SELECT 1 AS x FROM receipts WHERE id=? AND trip_id=? AND (expense_id IS NULL OR expense_id=?)",
+            data.receipt_id, trip["id"], expense_id):
+        raise trips.NotFound(tr("That photo doesn't exist."))
     cols = list(values)
     with db.connect() as c:  # the expense and its shares are saved together or not at all
         if expense_id is None:
@@ -134,6 +142,8 @@ def _save(trip: dict, data: ExpenseIn, expense_id: int | None) -> int:
             c.execute("DELETE FROM expense_shares WHERE expense_id=?", (expense_id,))
         c.executemany("INSERT INTO expense_shares VALUES(?,?,?)",
                       [(expense_id, p, w) for p, w in data.shares.items() if w])
+        c.execute("DELETE FROM receipts WHERE expense_id=? AND id IS NOT ?", (expense_id, data.receipt_id))
+        c.execute("UPDATE receipts SET expense_id=? WHERE id=?", (expense_id, data.receipt_id))
     return expense_id
 
 
@@ -151,6 +161,39 @@ def remove_expense(user_id: int, expense_id: int) -> None:
     db.run("DELETE FROM expenses WHERE id=?", expense_id)
 
 
+# ---------- receipt photos ----------
+
+def add_receipt(user_id: int, trip_id: int, data: bytes) -> int:
+    """Keep a photo until its expense is saved. Photos nobody saved within a day are cleared out."""
+    trips.owned_trip(user_id, trip_id)
+    media = ai.image_type(data)
+    if not media:
+        raise ValueError(tr("That isn't a photo this app can open. Use a JPEG, PNG or WebP image."))
+    if len(data) > MAX_PHOTO:
+        raise ValueError(tr("That photo is too large."))
+    old = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds")
+    db.run("DELETE FROM receipts WHERE expense_id IS NULL AND created_at<?", old)
+    return db.insert("receipts", trip_id=trip_id, media=media, data=data, created_at=db.now())
+
+
+def owned_receipt(user_id: int, receipt_id: int) -> dict:
+    r = db.one("SELECT r.* FROM receipts r JOIN trips t ON t.id=r.trip_id WHERE r.id=? AND t.user_id=?",
+               receipt_id, user_id)
+    if not r:
+        raise trips.NotFound(tr("That photo doesn't exist."))
+    return r
+
+
+def drop_unsaved_receipt(user_id: int, receipt_id: int) -> None:
+    owned_receipt(user_id, receipt_id)
+    db.run("DELETE FROM receipts WHERE id=? AND expense_id IS NULL", receipt_id)
+
+
+async def read_receipt(user_id: int, receipt_id: int) -> dict:
+    r = owned_receipt(user_id, receipt_id)
+    return await ai.read_receipt(r["media"], r["data"], trips.owned_trip(user_id, r["trip_id"]))
+
+
 def summary(user_id: int, trip_id: int) -> dict:
     """Everything the spending page shows, in the trip's currency."""
     trip = trips.owned_trip(user_id, trip_id)
@@ -162,7 +205,8 @@ def summary(user_id: int, trip_id: int) -> dict:
     for s in db.rows("SELECT s.* FROM expense_shares s JOIN expenses e ON e.id=s.expense_id WHERE e.trip_id=? "
                      "ORDER BY s.person_id", trip_id):
         shares[s["expense_id"]][s["person_id"]] = s["weight"]
-    expenses = db.rows("SELECT * FROM expenses WHERE trip_id=? ORDER BY day DESC, id DESC", trip_id)
+    expenses = db.rows("SELECT e.*, r.id AS receipt_id FROM expenses e LEFT JOIN receipts r ON r.expense_id=e.id "
+                       "WHERE e.trip_id=? ORDER BY e.day DESC, e.id DESC", trip_id)
 
     paid, share, balance = defaultdict(int), defaultdict(int), defaultdict(int)
     by_category, by_day = defaultdict(lambda: [0, 0]), defaultdict(lambda: [0, 0])

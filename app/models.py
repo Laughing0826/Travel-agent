@@ -117,6 +117,7 @@ class ExpenseIn(Strict):
     split: Literal["equal", "shares", "amounts"] = "equal"
     shares: dict[int, Annotated[float, Field(ge=0, le=1e9)]] = Field(default_factory=dict, max_length=50)
     item_id: Optional[int] = None
+    receipt_id: Optional[int] = None
 
     @model_validator(mode="after")
     def _shared(self):
