@@ -28,6 +28,7 @@ No single app here covers fares from Hong Kong, local promotions and the trip pl
 | Book or wait, with reasons | Hopper |
 | Usual price range on the chart | Google Flights |
 | Calendar sync | TripIt, Flighty |
+| Copy of every trip in your own Google Drive, and Excel download | Added here |
 | Checks for clashes, missing nights and unbooked items | Added here |
 | Scan of Hong Kong sites, English and 廣東話 | Added here |
 

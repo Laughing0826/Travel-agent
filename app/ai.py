@@ -1,4 +1,5 @@
 """Claude: reading plans, judging fares and scanning Hong Kong travel sites."""
+import asyncio
 import base64
 import csv
 import io
@@ -31,7 +32,7 @@ _client: anthropic.AsyncAnthropic | None = None
 def client() -> anthropic.AsyncAnthropic:
     global _client
     if not enabled():
-        raise AIError(tr("Add ANTHROPIC_API_KEY to the .env file to use the AI features."))
+        raise AIError(tr("Add ANTHROPIC_API_KEY to the app's settings (Environment on Render) to use the AI features."))
     _client = _client or anthropic.AsyncAnthropic(api_key=config.ANTHROPIC_API_KEY)
     return _client
 
@@ -152,11 +153,18 @@ def image_type(data: bytes) -> str | None:
     return "image/webp" if data[:4] == b"RIFF" and data[8:12] == b"WEBP" else None
 
 
+DIRECT = 20 * 1024 * 1024  # what fits in one request to Claude once encoded
+
+
 def document(name: str, data: bytes) -> dict:
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     b64 = lambda: base64.standard_b64encode(data).decode()
     if data[:5] == b"%PDF-":
+        if len(data) > DIRECT:  # too big to send whole, and it's the photos that make it big
+            return _as_text(name, _pdf(data))
         return {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64()}}
+    if len(data) > DIRECT:
+        raise AIError(tr("Only a PDF can be over 20 MB. Compress this file, or import only the itinerary part."))
     if media := image_type(data) or ("image/gif" if data.startswith(b"GIF8") else None):
         return {"type": "image", "source": {"type": "base64", "media_type": media, "data": b64()}}
     try:
@@ -174,9 +182,25 @@ def document(name: str, data: bytes) -> dict:
         raise AIError(tr("That file is damaged or password-protected.")) from None
     if not text.strip():
         raise AIError(tr("That file has no text in it."))
+    return _as_text(name, text)
+
+
+def _as_text(name: str, text: str) -> dict:
     if len(text) > 400_000:
         raise AIError(tr("That file is too long. Import only the itinerary part."))
     return {"type": "text", "text": f"<document name=\"{name[:100]}\">\n{text}\n</document>"}
+
+
+def _pdf(data: bytes) -> str:
+    from pypdf import PdfReader
+    try:
+        text = "\n\n".join(page.extract_text() for page in PdfReader(io.BytesIO(data)).pages)
+    except Exception:
+        raise AIError(tr("That file is damaged or password-protected.")) from None
+    if len(text.strip()) < 100:
+        raise AIError(tr("That PDF is over 20 MB and its pages are pictures, so there's no text to read. "
+                         "Import a screenshot of the itinerary pages instead."))
+    return text
 
 
 def _docx(data: bytes) -> str:
@@ -237,7 +261,7 @@ def to_draft(plan: ReadPlan) -> tuple[Draft, list[str]]:
 
 
 async def read_plan(name: str, data: bytes) -> tuple[Draft, list[str]]:
-    plan, _ = await ask(READER, [document(name, data), {"type": "text", "text":
+    plan, _ = await ask(READER, [await asyncio.to_thread(document, name, data), {"type": "text", "text":
         f"Today is {trips.today()}. The traveller lives near {config.HOME_AIRPORT}, uses {config.CURRENCY} "
         f"and is in {config.TIMEZONE}. Extract the plan. Keep the plan's own words in their language. "
         f"For `questions` only: {i18n.for_claude()}"}], ReadPlan)

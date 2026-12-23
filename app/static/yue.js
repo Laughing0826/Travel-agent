@@ -3,7 +3,7 @@ export default {
   // navigation and shared
   "Travel agent": "旅行管家", "Trips": "旅程", "Fares": "機票", "Assistant": "助手", "Alerts": "提示", "Settings": "設定",
   "Demo mode: fares are simulated, not real. Nobody is signed in to Google.": "示範模式：機票價錢係模擬嘅，唔係真。未登入 Google。",
-  "The app isn't answering. Check that it's running.": "應用程式冇回應，請檢查佢係咪運行緊。",
+  "Can't reach the app. Check your internet connection and try again.": "連唔到應用程式，請檢查網絡再試。",
   "Sign in first.": "請先登入。", "Something went wrong ({n}).": "出咗問題（{n}）。", "this isn't filled in correctly": "填得唔啱",
   "Cancel": "取消", "Keep it": "保留", "Save": "儲存", "Edit": "修改", "Edit {x}": "修改 {x}", "Delete": "刪除", "Remove": "移除", "Remove {x}": "移除 {x}", "Add": "加入",
   "never": "未試過", "{a} to {b}": "{a}至{b}", "{o} to {d}": "{o} 去 {d}", "No dates yet": "未有日期",
@@ -46,6 +46,12 @@ export default {
   "This browser can't open that photo. Use a JPEG or PNG.": "瀏覽器開唔到呢張相，請用 JPEG 或者 PNG。",
   "Photo added. Set ANTHROPIC_API_KEY and Claude can fill in the details for you.": "已經加咗相。設定 ANTHROPIC_API_KEY 之後，Claude 可以幫你填埋資料。",
   "Claude is reading the receipt…": "Claude 睇緊張收據…", "Filled in from the photo. Check it before you save.": "已經根據相片填好，儲存之前請睇一睇。",
+  // Drive copy and phone use
+  "Same as destination": "跟目的地", "Delete “{x}”?": "刪除「{x}」？", "Map of {x}": "{x} 嘅地圖", "The copy in your Google Drive stays.": "Google Drive 入面嘅副本會保留。",
+  "Open in Google Drive": "喺 Google Drive 開啟", "Download as Excel": "下載 Excel", "Save to Google Drive": "儲存到 Google Drive", "Import from Google Drive": "由 Google Drive 匯入",
+  "Keeps a copy of your trips, spending and receipt photos in your Drive, updated within a minute. The app can only see files it made.": "將旅程、開支同收據相片嘅副本存入你嘅雲端硬碟，一分鐘內更新。應用程式只可以睇到自己建立嘅檔案。",
+  "Last saved {x}.": "上次儲存：{x}。", "Saves within a minute of a change.": "改動之後一分鐘內儲存。", "Open the folder": "開啟資料夾", "Save now": "即刻儲存", "Saving…": "儲存緊…",
+  "Want a copy in your Google Drive?": "想喺 Google Drive 保留副本？", "Turn on saving to Drive": "開啟儲存到雲端硬碟", "The copy in Google Drive isn't up to date.": "Google Drive 嘅副本未更新。", "See Settings": "睇設定",
   // import
   "Keep {x}": "保留 {x}", "No date": "冇日期", "back {x}": "{x} 回程", "one way": "單程", "return": "來回",
   "Check it before saving": "儲存之前睇一睇", "No plan items were found in this document.": "文件入面搵唔到行程項目。",
@@ -55,12 +61,12 @@ export default {
   "Search Drive by file name": "用檔案名搜尋雲端硬碟", "Search by file name": "輸入檔案名", "Find files": "搵檔案", "Find booking emails": "搵訂單電郵", "Read": "讀取", "Nothing found.": "搵唔到。", "Looking…": "搵緊…",
   "Needs a Google sign-in.": "要用 Google 帳戶登入先用到。", "Connect": "連接", "Plan document": "行程文件", "Plan text": "行程文字", "Paste an itinerary, a quote or a booking email": "貼上行程、報價或者訂單電郵",
   "Claude reads the document and shows you the result. Nothing is saved until you say so.": "Claude 會讀文件，再俾你睇結果。你確認咗先會儲存。",
-  "Add ANTHROPIC_API_KEY to the .env file to read documents.": "請喺 .env 檔案加入 ANTHROPIC_API_KEY，先可以讀取文件。",
-  "A file or screenshot": "檔案或者截圖", "PDF, Word, Excel, text or an image, up to 20 MB.": "PDF、Word、Excel、文字檔或者圖片，最大 20 MB。", "Read file": "讀取檔案", "Choose a file first.": "請先揀檔案。",
+  "Add ANTHROPIC_API_KEY to the app's settings (Environment on Render) to read documents.": "請喺程式設定（Render 嘅 Environment）加入 ANTHROPIC_API_KEY，先可以讀取文件。",
+  "A file or screenshot": "檔案或者截圖", "PDF up to 80 MB. Word, Excel, text or an image up to 20 MB.": "PDF 最大 80 MB；Word、Excel、文字檔或者圖片最大 20 MB。", "Read file": "讀取檔案", "Choose a file first.": "請先揀檔案。",
   "Choose file": "揀檔案", "No file chosen": "未揀檔案", "Pasted text": "貼上文字", "Read text": "讀取文字", "Google Drive": "Google 雲端硬碟", "Lets the app read your Drive files, so you can pick a plan from it.": "容許應用程式讀取你嘅雲端硬碟檔案，等你揀行程。",
   "Booking emails in Gmail": "Gmail 入面嘅訂單電郵", "Lets the app read your Gmail, to list likely booking emails for you to pick from.": "容許應用程式讀取你嘅 Gmail，列出可能係訂單嘅電郵俾你揀。",
   // fares
-  "From (airport codes)": "出發地（機場代碼）", "To (airport codes)": "目的地（機場代碼）", "Depart": "出發日期", "Return (blank for one way)": "回程日期（單程就留空）", "Adults": "成人", "Cabin": "艙等", "Stops": "轉機",
+  "From (city or airport)": "出發地（城市或者機場）", "To (city or airport)": "目的地（城市或者機場）", "Depart": "出發日期", "Return (blank for one way)": "回程日期（單程就留空）", "Adults": "成人", "Cabin": "艙等", "Stops": "轉機",
   "Any": "冇所謂", "Direct only": "只要直航", "Up to 1": "最多 1 次", "Up to 2": "最多 2 次", "Alert me at or below (total)": "總價去到幾多就通知我", "Start watching": "開始留意",
   "Economy": "經濟艙", "Premium economy": "特選經濟艙", "Business": "商務艙", "First": "頭等艙",
   "Fare history: now {a}, lowest {b}, highest {c}": "機票走勢：而家 {a}，最低 {b}，最高 {c}", "Shaded: usual range, {a} to {b}.": "淺色範圍：平時價錢 {a} 至 {b}。", "Dashed: your target, {a}.": "虛線：你嘅目標價 {a}。",
@@ -75,11 +81,11 @@ export default {
   "Scanned {x}. Offers can end or change, so confirm on the site.": "{x} 搜尋。優惠隨時會完或者改，請去返網站確認。", "Search yourself:": "自己搜尋：", "Fare checked {x}.": "機票查詢時間：{x}。", "Paused.": "已暫停。", "See it on Google Flights": "去 Google Flights 睇",
   "These fares are made up, so you can try the app.": "呢啲價錢係虛構嘅，俾你試用。",
   "Live fares every {a} hours from Google Flights' Hong Kong edition. Hong Kong sites every {b} hours.": "每 {a} 小時查一次 Google Flights 香港版，每 {b} 小時搜尋一次香港網站。",
-  "No live fares yet. Add SERPAPI_KEY to the .env file and restart the app.": "未有實時票價。請喺 .env 檔案加入 SERPAPI_KEY，再重新啟動。",
+  "No live fares yet. Add SERPAPI_KEY to the app's settings (Environment on Render) and restart the app.": "未有實時票價。請喺程式設定（Render 嘅 Environment）加入 SERPAPI_KEY，再重新啟動。",
   "No fares being watched": "未有留意緊嘅機票", "Add a route and dates. You'll get an alert when the fare hits your target, drops to a new low or starts to climb.": "加入航線同日期。機票去到目標價、跌到新低或者開始加價，就會通知你。",
   // assistant
   "Message": "訊息", "Ask about a trip or a fare": "問下旅程或者機票", "Send": "傳送", "Working on it…": "處理緊…", "Delete chat": "刪除對話", "Delete this chat here and at Anthropic?": "要喺呢度同 Anthropic 嗰邊刪除呢段對話？",
-  "Add ANTHROPIC_API_KEY to the .env file to use the assistant.": "請喺 .env 檔案加入 ANTHROPIC_API_KEY，先可以用助手。",
+  "Add ANTHROPIC_API_KEY to the app's settings (Environment on Render) to use the assistant.": "請喺程式設定（Render 嘅 Environment）加入 ANTHROPIC_API_KEY，先可以用助手。",
   "It can read and change your trips and fare watches. It can't book, pay, delete or email. For example:": "佢可以睇同改你嘅旅程同機票監察，但唔可以訂票、付款、刪除或者寄電郵。例如：",
   "Which nights in my next trip have no hotel?": "我下個旅程邊幾晚未有酒店？", "Watch Hong Kong to Osaka for Easter, direct only, alert me under HK$2,500": "幫我留意復活節香港去大阪嘅直航機票，低過 HK$2,500 就通知我", "Is now a good time to buy my Tokyo flight?": "幫我睇下去東京嘅機票而家抵唔抵買",
   // alerts, settings
@@ -88,6 +94,6 @@ export default {
   "Email me alerts": "用電郵通知我", "Sends alerts from your Gmail to yourself. It can't read your mail.": "用你嘅 Gmail 寄提示俾你自己，唔可以讀你嘅電郵。",
   "Google Calendar": "Google 日曆", "Adds and updates plan items in your main calendar.": "喺你嘅主要日曆加入同更新行程。", "Reads your files, so you can import a plan. Changes nothing.": "讀取你嘅檔案，等你匯入行程。唔會改任何嘢。",
   "Gmail booking emails": "Gmail 訂單電郵", "Reads your mail, so you can import bookings. Changes nothing.": "讀取你嘅電郵，等你匯入訂單。唔會改任何嘢。",
-  "On": "已開啟", "Needs sign-in": "要登入", "Turn on": "開啟", "Removes all four permissions. Your trips stay.": "移除全部四項權限，旅程資料會保留。", "Disconnect Google": "中斷 Google 連接",
-  "This month's use": "今個月用量", "Live fare lookups": "實時機票查詢", "Hong Kong site scans": "香港網站搜尋", "{a} of {b}": "{a} / {b}", "Hong Kong sites it scans": "會搜尋嘅香港網站", "Change the list with HK_SITES in the .env file.": "可以喺 .env 檔案嘅 HK_SITES 改名單。",
+  "On": "已開啟", "Needs sign-in": "要登入", "Turn on": "開啟", "Removes all these permissions. Your trips stay, and so do the copies in your Drive.": "會取消以上所有權限。旅程會保留，雲端硬碟嘅副本亦會保留。", "Disconnect Google": "中斷 Google 連接",
+  "This month's use": "今個月用量", "Live fare lookups": "實時機票查詢", "Hong Kong site scans": "香港網站搜尋", "{a} of {b}": "{a} / {b}", "Hong Kong sites it scans": "會搜尋嘅香港網站", "Change the list with HK_SITES in the app's settings (Environment on Render).": "可以喺 程式設定（Render 嘅 Environment）嘅 HK_SITES 改名單。",
 };

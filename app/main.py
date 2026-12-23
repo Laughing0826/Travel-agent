@@ -4,6 +4,7 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
@@ -11,7 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import agent, ai, calendar_file, config, db, flights, google, i18n, monitor, spending, trips
+from . import (agent, ai, calendar_file, config, db, drive_copy, flights, google, i18n, monitor, spending, trips,
+               workbook)
 from .i18n import tr
 from .models import Draft, ExpenseIn, ItemIn, PersonIn, Strict, TripIn, WatchChange, WatchIn
 
@@ -23,9 +25,10 @@ async def lifespan(_: FastAPI):
     if config.problems():
         raise SystemExit("The app can't start:\n- " + "\n- ".join(config.problems()))
     db.init()
-    task = asyncio.create_task(monitor.run_forever())
+    tasks = [asyncio.create_task(monitor.run_forever()), asyncio.create_task(drive_copy.run_forever())]
     yield
-    task.cancel()
+    for task in tasks:
+        task.cancel()
 
 
 app = FastAPI(title="Travel agent", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -147,6 +150,7 @@ async def me(user: User):
     return {
         "name": user["name"], "email": user["email"], "lang": user["lang"], "demo": config.DEMO_MODE, "ai": ai.enabled(),
         "fares": flights.source(), "features": google.features(user),
+        "drive": drive_copy.status(user["id"]),
         "home": config.HOME_AIRPORT, "currency": config.CURRENCY, "sites": config.HK_SITES,
         "check_hours": round(monitor.check_interval().total_seconds() / 3600, 1), "scan_hours": config.SCAN_HOURS,
         "lookups": [flights.used_quota("fares"), config.MONTHLY_SEARCH_LIMIT],
@@ -191,7 +195,9 @@ async def new_trip(data: TripIn, user: User):
 @app.get("/api/trips/{trip_id}")
 async def one_trip(trip_id: int, user: User):
     s = spending.summary(user["id"], trip_id)
-    return trips.get_trip(user["id"], trip_id) | {"spent": s["total"], "my_spent": s["mine"]}
+    return trips.get_trip(user["id"], trip_id) | {
+        "spent": s["total"], "my_spent": s["mine"],
+        "drive_url": drive_copy.trip_url(user["id"], trip_id) if google.features(user)["drive_save"] else None}
 
 
 @app.put("/api/trips/{trip_id}")
@@ -342,11 +348,25 @@ async def ics(trip_id: int, user: User):
                     headers={"Content-Disposition": f'attachment; filename="trip-{trip_id}.ics"'})
 
 
+@app.get("/api/trips/{trip_id}/trip.xlsx")
+async def xlsx(trip_id: int, user: User):
+    trip = trips.owned_trip(user["id"], trip_id)
+    data = await asyncio.to_thread(workbook.build, workbook.tabs(user["id"], trip_id))
+    return Response(data, media_type=drive_copy.XLSX, headers={
+        "Content-Disposition": f"attachment; filename=\"trip-{trip_id}.xlsx\"; filename*=UTF-8''{quote(trip['title'], safe='')}.xlsx"})
+
+
+@app.post("/api/drive/save")
+async def save_to_drive(user: User):
+    await drive_copy.save_all(user["id"], force=True)
+    return drive_copy.status(user["id"])
+
+
 # ---------- importing a plan: read, show, then save ----------
 
 async def _read(name: str, data: bytes) -> dict:
     if len(data) > google.MAX_FILE:
-        raise ValueError(tr("That file is over 20 MB. Compress it, or import only the itinerary pages."))
+        raise ValueError(tr("That file is over 80 MB. Compress it, or import only the itinerary pages."))
     draft, questions = await ai.read_plan(name, data)
     return {"draft": draft.model_dump(), "questions": questions}
 

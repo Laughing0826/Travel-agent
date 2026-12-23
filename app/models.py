@@ -1,10 +1,11 @@
 """Shapes shared by the web API, the plan importer and the chat agent."""
+import re
 from datetime import date, time
 from typing import Annotated, Literal, Optional
-from zoneinfo import ZoneInfo
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
+from . import places
 from .i18n import tr
 
 
@@ -17,17 +18,17 @@ def _time(v: str) -> str:
 
 
 def _tz(v: str) -> str:
-    try:
-        ZoneInfo(v)
-    except Exception:
-        raise ValueError(tr("not an IANA time zone such as Asia/Tokyo")) from None
-    return v
+    found = places.zone(v)
+    if not found:
+        raise ValueError(tr("use a big city in that time zone, such as Tokyo or London"))
+    return found
 
 
 def _airports(v: str) -> str:
-    codes = [c.strip().upper() for c in v.split(",") if c.strip()]
+    parts = [p.strip() for p in re.split("[,，、]", v) if p.strip()]
+    codes = list(dict.fromkeys(c for p in parts for c in (places.airports(p) or p.upper()).split(",")))
     if not 1 <= len(codes) <= 4 or any(len(c) != 3 or not c.isascii() or not c.isalpha() for c in codes):
-        raise ValueError(tr("use 3-letter airport codes, such as HKG, or up to four like NRT,HND"))
+        raise ValueError(tr("use a city such as Osaka, or up to four 3-letter airport codes such as NRT,HND"))
     return ",".join(codes)
 
 

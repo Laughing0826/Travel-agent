@@ -31,7 +31,7 @@ async function api(method, path, body) {
   if (body instanceof FormData) opt.body = body;
   else if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers["content-type"] = "application/json"; }
   let r;
-  try { r = await fetch(path, opt); } catch { throw new Error(T("The app isn't answering. Check that it's running.")); }
+  try { r = await fetch(path, opt); } catch { throw new Error(T("Can't reach the app. Check your internet connection and try again.")); }
   const data = await r.json().catch(() => ({}));
   if (r.status === 401) { me = null; welcome(); throw new Error(T("Sign in first.")); }
   if (!r.ok) {
@@ -73,7 +73,7 @@ const span = t => t.start_date ? (t.end_date && t.end_date !== t.start_date ? T(
 const F = {
   trip: [["title", "Trip name", "text", { required: true, wide: true }], ["destination", "Destination", "text"],
     ["start_date", "Starts", "date"], ["end_date", "Ends", "date"],
-    ["timezone", "Time zone", "text", { placeholder: "Asia/Tokyo" }], ["budget", "Budget", "number"],
+    ["timezone", "Time zone", "text", { placeholder: "Same as destination" }], ["budget", "Budget", "number"],
     ["currency", "Currency", "text", { maxlength: 3 }], ["notes", "Notes", "area", { wide: true }]],
   item: [["title", "What", "text", { required: true, wide: true }],
     ["kind", "Type", ["flight", "hotel", "transport", "activity", "food", "meeting", "other"]],
@@ -81,8 +81,8 @@ const F = {
     ["location", "Place", "text"], ["cost", "Cost", "number"], ["currency", "Currency", "text", { maxlength: 3 }],
     ["confirmation", "Booking reference", "text"], ["tz", "Start time zone (if different)", "text"], ["end_tz", "End time zone (if different)", "text"],
     ["details", "Details", "area", { wide: true }], ["booked", "Booked", "check"]],
-  watch: [["origin", "From (airport codes)", "text", { required: true, placeholder: "HKG" }],
-    ["destination", "To (airport codes)", "text", { required: true, placeholder: "NRT,HND" }],
+  watch: [["origin", "From (city or airport)", "text", { required: true, placeholder: "HKG" }],
+    ["destination", "To (city or airport)", "text", { required: true, placeholder: "Osaka" }],
     ["depart_date", "Depart", "date", { required: true }], ["return_date", "Return (blank for one way)", "date"],
     ["adults", "Adults", "number", { min: 1, max: 9 }], ["cabin", "Cabin", ["economy", "premium_economy", "business", "first"]],
     ["max_stops", "Stops", [["", "Any"], ["0", "Direct only"], ["1", "Up to 1"], ["2", "Up to 2"]]],
@@ -106,7 +106,7 @@ function form(title, fields, values, saveLabel, save, extra) {
       if (input.selectedIndex < 0) input.selectedIndex = 0;
     } else if (type === "area") input = h("textarea", { name, rows: 3, value: v });
     else if (type === "check") input = h("input", { type: "checkbox", name, checked: !!v });
-    else { const { wide, ...attrs } = opt; input = h("input", { name, type, value: v, ...(type === "number" ? { min: 0, step: "any" } : {}), ...attrs }); }
+    else { const { wide, ...attrs } = opt; if (attrs.placeholder) attrs.placeholder = T(attrs.placeholder); input = h("input", { name, type, value: v, ...(type === "number" ? { min: 0, step: "any" } : {}), ...attrs }); }
     inputs[name] = [input, type];
     return type === "check" ? h("label", { class: "check wide" }, input, h("span", {}, T(label)))
       : h("label", { class: opt.wide ? "wide" : "" }, T(label), input);
@@ -185,7 +185,9 @@ async function tripsPage() {
       h("span", { class: "soft" }, t.start_date ? nice(t.start_date) : T("No dates yet")),
       h("h2", {}, t.title), h("span", { class: "soft" }, T(t.item_count === 1 ? T("1 plan item") : "{n} plan items", { n: t.item_count }))))))
     : h("div", { class: "sheet stack" }, h("h2", {}, T("No trips yet")),
-      h("p", {}, T("Import a plan you already have, such as an agency quote, a spreadsheet or a booking email. Or start one from scratch.")))];
+      h("p", {}, T("Import a plan you already have, such as an agency quote, a spreadsheet or a booking email. Or start one from scratch."))),
+    !me.demo && !me.features.drive_save && h("p", { class: "sheet note below" }, T("Want a copy in your Google Drive?"), " ", h("a", { href: "/auth/connect/drive_save" }, T("Turn on saving to Drive"))),
+    me.drive.error && me.features.drive_save && h("p", { class: "sheet note warning below" }, T("The copy in Google Drive isn't up to date."), " ", h("a", { href: "#/settings" }, T("See Settings")))];
 }
 
 function tripTabs(id, on) {
@@ -198,7 +200,7 @@ async function tripPage(id) {
   const base = `/api/trips/${id}`;
   const editItem = i => form(i.id ? T("Edit plan item") : T("Add to the plan"), F.item, i, T("Save"), async v => {
     await (i.id ? api("PUT", `/api/items/${i.id}`, v) : api("POST", `${base}/items`, v)); render(); },
-    i.id && (d => act(T("Delete"), async () => { await api("DELETE", `/api/items/${i.id}`); d.close(); render(); }, { class: "quiet bad" })));
+    i.id && (d => act(T("Delete"), () => { d.close(); confirmBox(T("Delete “{x}”?", { x: i.title }), T("Delete"), async () => { await api("DELETE", `/api/items/${i.id}`); render(); }); }, { class: "quiet bad" })));
   const days = new Map();
   for (const i of t.items) days.set(i.day, [...(days.get(i.day) || []), i]);
   const n = d => t.start_date && d ? Math.round((new Date(d) - new Date(t.start_date)) / 864e5) + 1 : 0;
@@ -209,7 +211,7 @@ async function tripPage(id) {
     h("div", { class: "row noprint" }, act(T("Add to the plan"), () => editItem({ day: t.start_date, kind: "activity" }), { class: "main" }),
       h("a", { class: "button", href: `#/import/${id}` }, T("Import into this trip")),
       act(T("Edit trip"), () => form(T("Edit trip"), F.trip, t, T("Save"), async v => { await api("PUT", base, v); render(); },
-        d => act(T("Delete trip"), () => { d.close(); confirmBox(T("Delete “{x}” and everything in it? This can't be undone.", { x: t.title }), T("Delete trip"),
+        d => act(T("Delete trip"), () => { d.close(); confirmBox(sentences([T("Delete “{x}” and everything in it? This can't be undone.", { x: t.title }), t.drive_url && T("The copy in your Google Drive stays.")]), T("Delete trip"),
           async () => { await api("DELETE", base); location.hash = "#/trips"; }); }, { class: "quiet bad" }))))),
   h("div", { class: "two" },
     h("section", { class: "sheet stack", "aria-label": T("Plan") }, h("p", { class: "key small soft" },
@@ -220,7 +222,7 @@ async function tripPage(id) {
         items.map(i => h("div", { class: "stop" + (i.booked ? " booked" : "") },
           h("time", {}, i.kind === "hotel" ? T("Stay") : i.start_time ? (i.end_time ? T("{a} to {b}", { a: i.start_time, b: i.end_time }) : i.start_time) : T("Any time")),
           h("div", {}, h("p", {}, h("strong", {}, i.title), h("span", { class: "vh" }, " " + (i.booked ? T("(booked)") : T("(not booked)")))),
-            i.location && h("p", { class: "soft" }, i.location),
+            i.location && h("p", { class: "soft" }, h("a", { href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(i.location)}`, target: "_blank", rel: "noopener noreferrer", "aria-label": T("Map of {x}", { x: i.location }) }, i.location)),
             h("p", { class: "soft small" }, commas([i.end_day && T("Until {x}", { x: nice(i.end_day, { day: "numeric", month: "short" }) }),
               i.cost && money(i.cost, i.currency || t.currency), i.confirmation && T("Ref {x}", { x: i.confirmation })])),
             i.details && h("details", { class: "small" }, h("summary", {}, T("Details")), h("p", { class: "soft" }, i.details))),
@@ -239,7 +241,7 @@ async function tripPage(id) {
       h("section", { class: "sheet stack" }, h("h2", {}, T("Fares for this trip")),
         watches.filter(w => w.trip_id === t.id).map(w => h("p", {}, h("a", { href: "#/fares" }, route(w)), ": ",
           w.stats ? money(w.stats.current, w.currency) + (w.stats.simulated ? " " + T("(simulated)") : "") : T("not checked yet"))),
-        h("div", {}, act(T("Watch a fare"), () => watchForm({ trip_id: t.id, depart_date: t.start_date, return_date: t.end_date })))),
+        h("div", {}, act(T("Watch a fare"), () => watchForm({ trip_id: t.id, destination: t.airports, depart_date: t.start_date, return_date: t.end_date })))),
       h("section", { class: "sheet stack" }, h("h2", {}, T("Checklist")), h("ul", {}, t.checklist.map(c => h("li", { class: "todo" },
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!c.done, onchange: e =>
           api("PUT", `/api/checklist/${c.id}`, { done: e.target.checked }).catch(x => { toast(x.message); e.target.checked = !e.target.checked; }) }),
@@ -251,7 +253,8 @@ async function tripPage(id) {
       h("section", { class: "sheet stack noprint" }, h("h2", {}, T("Take it with you")), h("div", { class: "row" },
         me.features.calendar && act(T("Add to Google Calendar"), async () => { const r = await api("POST", `${base}/calendar`);
           toast(sentences([T("Calendar: {a} added, {b} updated.", { a: r.created, b: r.updated }), r.skipped && T("{n} without a date left out.", { n: r.skipped })])); }, { busy: T("Adding…") }),
-        h("a", { class: "button", href: `${base}/trip.ics` }, T("Download calendar file")), act(T("Print"), () => window.print())),
+        safe(t.drive_url) && h("a", { class: "button", href: t.drive_url, target: "_blank", rel: "noopener noreferrer" }, T("Open in Google Drive")),
+        h("a", { class: "button", href: `${base}/trip.xlsx` }, T("Download as Excel")), h("a", { class: "button", href: `${base}/trip.ics` }, T("Download calendar file")), act(T("Print"), () => window.print())),
         !me.features.calendar && !me.demo && h("p", { class: "small soft" }, h("a", { href: "#/settings" }, T("Connect Google Calendar")), " ", T("to add the plan in one press.")))))];
 }
 
@@ -351,7 +354,7 @@ function expenseForm(s, e, done, scan) {
     catch (x) { problem.textContent = x.message; } finally { go.disabled = false; }
   } }, h("h2", {}, heading), shown, said, kinds, h("div", { class: "fields" }, label("title", title, true), label("amount", amount), label("currency", currency), box.rate, box.category, box.payer, box.to, label("day", day), box.split), sum, problem,
     h("div", { class: "row" }, go, h("button", { type: "button", onclick: () => d.close() }, T("Cancel")),
-      e.id && act(T("Delete"), async () => { await api("DELETE", `/api/expenses/${e.id}`); d.close(); done(); }, { class: "quiet bad" }))));
+      e.id && act(T("Delete"), () => { d.close(); confirmBox(T("Delete “{x}”?", { x: e.title }), T("Delete"), async () => { await api("DELETE", `/api/expenses/${e.id}`); done(); }); }, { class: "quiet bad" }))));
   d.addEventListener("close", () => { if (!saved) unsaved(photo); d.remove(); });
   document.body.append(d); frame(); show(); d.showModal();
   if (scan) file.click();
@@ -455,9 +458,9 @@ function importPage(tripId) {
   const text = h("textarea", { rows: 6, "aria-label": T("Plan text"), placeholder: T("Paste an itinerary, a quote or a booking email") });
   return [h("div", { class: "head" }, h("div", {}, h("h1", {}, into ? T("Import into this trip") : T("Import a plan")),
     h("p", { class: "soft" }, T("Claude reads the document and shows you the result. Nothing is saved until you say so.")))),
-  !me.ai && h("p", { class: "sheet note warning" }, T("Add ANTHROPIC_API_KEY to the .env file to read documents.")),
+  !me.ai && h("p", { class: "sheet note warning" }, T("Add ANTHROPIC_API_KEY to the app's settings (Environment on Render) to read documents.")),
   h("div", { class: "stack" }, out, h("section", { class: "sheet stack" }, h("h2", {}, T("A file or screenshot")), h("div", { class: "row" }, h("label", { class: "button" }, T("Choose file"), file), picked),
-    h("p", { class: "small soft" }, T("PDF, Word, Excel, text or an image, up to 20 MB.")),
+    h("p", { class: "small soft" }, T("PDF up to 80 MB. Word, Excel, text or an image up to 20 MB.")),
     h("div", {}, act(T("Read file"), () => { if (!file.files[0]) throw new Error(T("Choose a file first.")); const f = new FormData(); f.append("file", file.files[0]);
       return read(() => api("POST", "/api/import/file", f))(); }, { class: "main" }))),
     h("section", { class: "sheet stack" }, h("h2", {}, T("Pasted text")), text, h("div", {}, act(T("Read text"), read(() => api("POST", "/api/import/text", { text: text.value }))))),
@@ -572,7 +575,7 @@ async function faresPage() {
     me.fares === "simulated" ? T("These fares are made up, so you can try the app.") :
     T("Live fares every {a} hours from Google Flights' Hong Kong edition. Hong Kong sites every {b} hours.", { a: me.check_hours, b: me.scan_hours }))),
     act(T("Watch a fare"), () => watchForm(), { class: "main" })),
-  !me.fares && h("p", { class: "sheet note warning" }, T("No live fares yet. Add SERPAPI_KEY to the .env file and restart the app.")),
+  !me.fares && h("p", { class: "sheet note warning" }, T("No live fares yet. Add SERPAPI_KEY to the app's settings (Environment on Render) and restart the app.")),
   list.length ? h("ul", { class: "stack" }, list.map(fareCard)) : h("div", { class: "sheet stack" }, h("h2", {}, T("No fares being watched")),
     h("p", {}, T("Add a route and dates. You'll get an alert when the fare hits your target, drops to a new low or starts to climb.")))];
 }
@@ -593,7 +596,7 @@ async function assistantPage() {
   setTimeout(() => { show(first); if (first.busy) poll(); });
   return [h("div", { class: "head" }, h("h1", {}, T("Assistant")), first.messages.length > 0 && act(T("Delete chat"), () =>
     confirmBox(T("Delete this chat here and at Anthropic?"), T("Delete chat"), async () => { await api("DELETE", "/api/chat"); render(); }), { class: "quiet bad" })),
-  !first.enabled && h("p", { class: "sheet note warning" }, T("Add ANTHROPIC_API_KEY to the .env file to use the assistant.")),
+  !first.enabled && h("p", { class: "sheet note warning" }, T("Add ANTHROPIC_API_KEY to the app's settings (Environment on Render) to use the assistant.")),
   !first.messages.length && h("div", { class: "sheet stack" }, h("p", {}, T("It can read and change your trips and fare watches. It can't book, pay, delete or email. For example:")),
     h("ul", { class: "stack" }, [T("Which nights in my next trip have no hotel?"), T("I paid HK$320 for lunch today, split it with everyone"), T("Watch Hong Kong to Osaka for Easter, direct only, alert me under HK$2,500"), T("Is now a good time to buy my Tokyo flight?")].map(x =>
       h("li", {}, act(x, () => { box.value = x; box.focus(); }))))),
@@ -609,22 +612,30 @@ async function alertsPage() {
     : h("p", { class: "sheet" }, T("No alerts yet. Fare drops, Hong Kong offers and trip reminders show up here."))];
 }
 
+function driveState() {
+  const d = me.drive;
+  return h("div", { class: "row small" }, d.error ? h("p", { class: "problem" }, d.error) : h("p", {}, d.saved ? T("Last saved {x}.", { x: when(d.saved) }) : T("Saves within a minute of a change.")),
+    safe(d.url) && h("a", { href: d.url, target: "_blank", rel: "noopener noreferrer" }, T("Open the folder")),
+    act(T("Save now"), async () => { await api("POST", "/api/drive/save"); render(); }, { class: "quiet", busy: T("Saving…") }));
+}
+
 function settingsPage() {
-  const g = [["email_alerts", T("Email me alerts"), T("Sends alerts from your Gmail to yourself. It can't read your mail.")],
+  const g = [["drive_save", T("Save to Google Drive"), T("Keeps a copy of your trips, spending and receipt photos in your Drive, updated within a minute. The app can only see files it made.")],
+    ["email_alerts", T("Email me alerts"), T("Sends alerts from your Gmail to yourself. It can't read your mail.")],
     ["calendar", T("Google Calendar"), T("Adds and updates plan items in your main calendar.")],
-    ["drive", T("Google Drive"), T("Reads your files, so you can import a plan. Changes nothing.")],
+    ["drive", T("Import from Google Drive"), T("Reads your files, so you can import a plan. Changes nothing.")],
     ["gmail", T("Gmail booking emails"), T("Reads your mail, so you can import bookings. Changes nothing.")]];
   return [h("div", { class: "head" }, h("div", {}, h("h1", {}, T("Settings")), h("p", { class: "soft" }, me.demo ? T("Demo") : T("Signed in as {x}", { x: me.email }))),
     act(T("Sign out"), async () => { await api("POST", "/auth/logout"); me = null; welcome(); })),
   h("div", { class: "stack" }, h("section", { class: "sheet setting-lang" }, h("div", {}, h("h2", {}, T("Language")), h("p", { class: "soft" }, T("Screens, alerts, emails and Claude's replies all use this language."))), langPicker()),
     h("section", { class: "sheet" }, h("h2", {}, "Google"), g.map(([k, name, what]) => h("div", { class: "setting" },
-    h("div", {}, h("h3", {}, name), h("p", { class: "soft" }, what)), me.features[k] ? h("strong", {}, T("On")) : me.demo ? h("span", { class: "soft" }, T("Needs sign-in")) : h("a", { class: "button", href: `/auth/connect/${k}` }, T("Turn on")))),
-    Object.values(me.features).some(Boolean) && h("div", { class: "setting" }, h("p", { class: "soft" }, T("Removes all four permissions. Your trips stay.")),
+    h("div", {}, h("h3", {}, name), h("p", { class: "soft" }, what), k === "drive_save" && me.features[k] && driveState()), me.features[k] ? h("strong", {}, T("On")) : me.demo ? h("span", { class: "soft" }, T("Needs sign-in")) : h("a", { class: "button", href: `/auth/connect/${k}` }, T("Turn on")))),
+    Object.values(me.features).some(Boolean) && h("div", { class: "setting" }, h("p", { class: "soft" }, T("Removes all these permissions. Your trips stay, and so do the copies in your Drive.")),
       act(T("Disconnect Google"), async () => { await api("DELETE", "/api/google"); await start(); }, { class: "bad" }))),
   h("section", { class: "sheet stack" }, h("h2", {}, T("This month's use")), h("dl", { class: "money" },
     h("dt", {}, T("Live fare lookups")), h("dd", {}, T("{a} of {b}", { a: me.lookups[0], b: me.lookups[1] })), h("dt", {}, T("Hong Kong site scans")), h("dd", {}, T("{a} of {b}", { a: me.scans[0], b: me.scans[1] })))),
   h("section", { class: "sheet stack" }, h("h2", {}, T("Hong Kong sites it scans")), h("p", {}, me.sites.join(", ")),
-    h("p", { class: "small soft" }, T("Change the list with HK_SITES in the .env file."))))];
+    h("p", { class: "small soft" }, T("Change the list with HK_SITES in the app's settings (Environment on Render)."))))];
 }
 
 // ---------- routing ----------
@@ -657,6 +668,8 @@ async function start() {
   if (location.search) history.replaceState(null, "", location.pathname + location.hash);
   render();
 }
-window.addEventListener("hashchange", () => { if (me) render(); });
+window.addEventListener("hashchange", () => {
+  for (const d of document.querySelectorAll("dialog[open]")) d.close();  // going back leaves the form too
+  if (me) render(); });
 useLang(lang);
 start();

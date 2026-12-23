@@ -52,7 +52,7 @@ def test_import_drops_bad_fields_not_rows(user):
     row = dict(kind="activity", title="參觀凡爾賽宮", day="2027-02-30", start_time="9am", end_day=None, end_time=None,
                tz=None, end_tz=None, location=None, details=None, cost=None, currency=None, confirmation=None,
                booked=False)
-    plan = ai.ReadPlan(title="巴黎", destination=None, start_date=None, end_date=None, timezone="Paris", currency=None,
+    plan = ai.ReadPlan(title="巴黎", destination=None, start_date=None, end_date=None, timezone="Nowhere", currency=None,
                        budget=None, notes=None, items=[ai.ReadItem(**row)], watches=[], checklist=[], questions=["?"])
     draft, notes = ai.to_draft(plan)
     assert draft.items[0].title == "參觀凡爾賽宮" and draft.items[0].day is None and draft.trip.timezone is None
@@ -277,7 +277,7 @@ def test_google_token_is_encrypted_and_other_accounts_cannot_connect(real, monke
     assert where == "/?notice=other_account"
     sign_in(real, monkeypatch, "me@example.com", path="/auth/connect/calendar", tokens=grant)
     assert real.get("/api/me").json()["features"] == {
-        "calendar": True, "email_alerts": False, "drive": False, "gmail": False}
+        "calendar": True, "email_alerts": False, "drive_save": False, "drive": False, "gmail": False}
     assert "REFRESH" not in db.one("SELECT refresh_token FROM users WHERE email='me@example.com'")["refresh_token"]
 
 
@@ -662,3 +662,214 @@ def test_address_comes_from_the_host(env, expected):
     out = subprocess.run([sys.executable, "-c", "from app import config; print(config.BASE_URL)"],
                          env=clean | {"BASE_URL": ""} | env, capture_output=True, text=True, check=True)
     assert out.stdout.strip() == expected
+
+
+# ---------- places ----------
+
+@pytest.mark.parametrize("text, zone", [
+    ("Tokyo", "Asia/Tokyo"), ("asia/tokyo", "Asia/Tokyo"), ("Osaka and Kyoto, Japan", "Asia/Tokyo"), ("Japan", "Asia/Tokyo"),
+    ("大阪、京都", "Asia/Tokyo"), ("New York", "America/New_York"), ("Tokyo and Seoul", None), ("female", None), ("", None)])
+def test_time_zone_from_a_place(text, zone):
+    from app import places
+    assert places.zone(text) == zone
+
+
+def test_trip_takes_its_time_zone_from_the_destination(web, user):
+    make = lambda **kw: web.post("/api/trips", json={"title": "T"} | kw).json()["id"]
+    tz = lambda t: web.get(f"/api/trips/{t}").json()["timezone"]
+    t = make(destination="Osaka")
+    assert tz(t) == "Asia/Tokyo" and web.get(f"/api/trips/{t}").json()["airports"] == "KIX"
+    web.put(f"/api/trips/{t}", json={"title": "T", "destination": "London", "timezone": "Asia/Tokyo"})
+    assert tz(t) == "Europe/London"  # it was only ever a guess, so it follows the destination
+    web.put(f"/api/trips/{t}", json={"title": "T", "destination": "London", "timezone": "Paris"})
+    assert tz(t) == "Europe/Paris"  # chosen by hand, so it stays
+    web.put(f"/api/trips/{t}", json={"title": "T", "destination": "Leeds", "timezone": "Europe/Paris"})
+    assert tz(t) == "Europe/Paris"
+    t = make(destination="Atlantis")
+    web.post(f"/api/trips/{t}/items", json={"title": "x", "day": "2026-08-01", "start_time": "09:00"})
+    assert any("no time zone" in c["text"] for c in web.get(f"/api/trips/{t}").json()["checks"])
+    assert web.post("/api/trips", json={"title": "T", "timezone": "nowhere"}).status_code == 422
+
+
+def test_fare_watch_accepts_city_names():
+    w = lambda d: WatchIn(origin="香港", destination=d, depart_date="2027-01-01")
+    assert (w("Osaka").origin, w("Osaka").destination, w("東京、kix").destination) == ("HKG", "KIX", "NRT,HND,KIX")
+    with pytest.raises(ValueError):
+        w("Atlantis")
+
+
+# ---------- the spreadsheet and its copy in Drive ----------
+
+def _book(data):
+    import io
+    from openpyxl import load_workbook
+    return load_workbook(io.BytesIO(data))
+
+
+def test_trip_downloads_as_excel(web):
+    t, me, alex, add, now = _group(web, title="日本 / 行")
+    web.post(f"/api/trips/{t}/items", json={"title": '=HYPERLINK("http://x","y")', "day": "2026-08-04", "cost": 5, "details": "a\x0bb"})
+    add(amount=101, title="Ramen")
+    r = web.get(f"/api/trips/{t}/trip.xlsx")
+    assert "filename*=UTF-8''%E6%97%A5%E6%9C%AC%20%2F%20" in r.headers["content-disposition"]
+    book = _book(r.content)
+    assert book.sheetnames == ["Trip", "Plan", "Spending", "Who owes whom", "Checklist"]
+    plan = book["Plan"]
+    assert plan["F2"].data_type == "s" and plan["F2"].value.startswith("=HYPERLINK")  # words, not a formula
+    assert plan["A2"].value.date().isoformat() == "2026-08-04" and plan["L2"].value == "ab"
+    row = [c.value for c in book["Spending"][2]]
+    assert row[2] == "Ramen" and row[4] == 101 and sum(row[-2:]) == row[7]
+
+
+class FakeDrive:
+    """Google's side of the Drive calls, strict about their format."""
+
+    def __init__(self, monkeypatch):
+        import httpx
+        self.files, self.calls, self.down = {}, [], None
+        real = httpx.AsyncClient
+        monkeypatch.setattr(google.httpx, "AsyncClient",
+                            lambda **kw: real(transport=httpx.MockTransport(self.answer), **kw))
+
+    def binned(self, f):
+        return f["trashed"] or any(self.binned(self.files[p]) for p in f["parents"])
+
+    def answer(self, request):
+        import email
+        import json
+        import httpx
+        assert request.headers["authorization"] == "Bearer tok"
+        path, up = request.url.path, "/upload" in request.url.path
+        self.calls.append((request.method, path))
+        if self.down:
+            return httpx.Response(self.down, json={"error": {"message": "nope"}})
+        fid = path.split("/files/")[1] if "/files/" in path else None
+        meta, data = {}, None
+        if up:
+            assert request.url.params["uploadType"] == "multipart"
+            raw = b"Content-Type: " + request.headers["content-type"].encode() + b"\r\n\r\n" + request.content
+            first, second = email.message_from_bytes(raw).get_payload()
+            meta, data = json.loads(first.get_payload(decode=True)), second.get_payload(decode=True)
+        elif request.content:
+            meta = json.loads(request.content)
+        if fid and fid not in self.files:
+            return httpx.Response(404, json={"error": {"message": "File not found"}})
+        if not fid:
+            fid = f"id{len(self.files)}"
+            self.files[fid] = {"parents": [], "trashed": False}
+        else:
+            assert "parents" not in meta  # Drive refuses this on an update
+        self.files[fid] |= meta | ({"data": data} if up else {})
+        return httpx.Response(200, json={"id": fid, "trashed": self.binned(self.files[fid])})
+
+    def shown(self):
+        return {f["name"]: f for f in self.files.values() if not self.binned(f)}
+
+
+@pytest.fixture
+def drive(user, monkeypatch):
+    db.update("users", user, refresh_token="x", scopes=google.FEATURES["drive_save"])
+    monkeypatch.setitem(google._access, user, ("tok", float("inf")))
+    from app import drive_copy
+    drive_copy._retry.clear()
+    return FakeDrive(monkeypatch)
+
+
+def test_everything_entered_is_copied_to_drive(web, user, drive):
+    from app import drive_copy
+    save = lambda: asyncio.run(drive_copy.tick())
+    t, me, alex, add, now = _group(web, title="Osaka")
+    photo = web.post(f"/api/trips/{t}/receipts", files={"file": ("r.jpg", JPEG, "image/jpeg")}).json()["id"]
+    e = add(amount=900, title="Ramen", receipt_id=photo).json()["id"]
+    save()
+    top, sheet, pic = drive.shown()["Travel agent"], None, drive.shown()["2026-08-04 Ramen.jpg"]
+    sheet = next(f for f in drive.files.values() if f.get("mimeType") == drive_copy.SHEET)
+    assert _book(sheet["data"])["Spending"]["C2"].value == "Ramen" and pic["data"] == JPEG
+    folder = drive.files[sheet["parents"][0]]
+    assert folder["name"] == "Osaka" and pic["parents"] == sheet["parents"] and drive.files[folder["parents"][0]] is top
+    assert web.get("/api/me").json()["drive"]["saved"] and "docs.google.com" in web.get(f"/api/trips/{t}").json()["drive_url"]
+
+    n = len(drive.calls)
+    save()
+    assert len(drive.calls) == n  # nothing changed, so Google isn't called
+    made = len(drive.files)
+    web.put(f"/api/expenses/{e}", json={"title": "Udon", "day": "2026-08-04", "amount": 800, "payer_id": me,
+                                        "shares": {me: 1}, "receipt_id": photo})
+    save()
+    assert len(drive.files) == made and "2026-08-04 Udon.jpg" in drive.shown()  # updated in place
+    assert _book(sheet["data"])["Spending"]["C2"].value == "Udon"
+    web.delete(f"/api/expenses/{e}")
+    save()
+    assert pic["trashed"] and not db.rows("SELECT * FROM drive_files WHERE kind='photo'")
+
+
+def test_drive_copy_survives_deletions_on_either_side(web, user, drive):
+    from app import drive_copy
+    save = lambda: asyncio.run(drive_copy.tick())
+    t = web.post("/api/trips", json={"title": "One"}).json()["id"]
+    save()
+    next(f for f in drive.files.values() if f["name"] == "Travel agent")["trashed"] = True  # deleted in Drive
+    web.post(f"/api/trips/{t}/checklist", json={"text": "Socks"})
+    save()
+    assert sorted(f["name"] for f in drive.files.values() if not drive.binned(f)) == ["One", "One", "Travel agent"]
+    web.delete(f"/api/trips/{t}")  # deleted in the app: the copy stays, and a new trip never overwrites it
+    kept = [f for f in drive.files.values() if not drive.binned(f)]
+    assert web.post("/api/trips", json={"title": "Two"}).json()["id"] == t
+    save()
+    assert [f["name"] for f in kept] == ["Travel agent", "One", "One"] and "Two" in drive.shown()
+
+
+def test_drive_problems_are_shown_and_retried(web, user, drive, monkeypatch):
+    from app import drive_copy
+    save = lambda: asyncio.run(drive_copy.tick())
+    web.post("/api/trips", json={"title": "One"})
+    drive.down = 500
+    save()
+    n = len(drive.calls)
+    save()
+    assert len(drive.calls) == n and "nope" in web.get("/api/me").json()["drive"]["error"]  # waits before trying again
+    drive.down = None
+    assert web.post("/api/drive/save").json()["error"] is None and "One" in drive.shown()
+    db.update("users", user, refresh_token=None, scopes="")  # Google ended the connection
+    save()
+    save()
+    assert [a["kind"] for a in web.get("/api/alerts").json()] == ["drive"]
+    assert web.post("/api/drive/save").status_code == 502
+
+
+def test_switching_drive_off_on_purpose_raises_no_alert(web, user, drive, monkeypatch):
+    from app import drive_copy
+    asyncio.run(drive_copy.tick())
+    db.update("users", user, refresh_token="unreadable")
+    web.delete("/api/google")
+    asyncio.run(drive_copy.tick())
+    assert web.get("/api/alerts").json() == []
+
+
+def test_big_agency_pdf_is_read_as_text(monkeypatch):
+    from pypdf import PdfWriter
+    import io
+    monkeypatch.setattr(ai, "DIRECT", 100)
+    out = io.BytesIO()
+    w = PdfWriter()
+    w.add_blank_page(200, 200)
+    w.write(out)
+    with pytest.raises(ai.AIError, match="pictures"):
+        ai.document("a.pdf", out.getvalue())
+    with pytest.raises(ai.AIError, match="damaged"):
+        ai.document("a.pdf", b"%PDF-1.7 junk" * 20)
+    with pytest.raises(ai.AIError, match="20 MB"):
+        ai.document("a.png", b"\x89PNG" + b"0" * 200)
+
+
+def test_one_persons_drive_problem_does_not_stop_the_others(web, user, drive, monkeypatch):
+    from app import drive_copy
+    first = db.insert("users", email="o@example.com", name="O", refresh_token="x", scopes=google.FEATURES["drive_save"])
+    seen = []
+
+    async def save_all(uid, **kw):
+        seen.append(uid)
+        raise RuntimeError("odd")
+    monkeypatch.setattr(drive_copy, "save_all", save_all)
+    asyncio.run(drive_copy.tick())
+    assert sorted(seen) == sorted([user, first])

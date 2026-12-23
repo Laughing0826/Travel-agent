@@ -66,7 +66,7 @@ async def fetch(watch: dict, checks_so_far: int = 0) -> Quote:
     if kind == "simulated":
         return _simulated(watch, checks_so_far)
     if kind is None:
-        raise FareError(tr("No fare source is set up. Add SERPAPI_KEY to the .env file."))
+        raise FareError(tr("No fare source is set up. Add SERPAPI_KEY to the app's settings (Environment on Render)."))
     if not take_quota("fares", config.MONTHLY_SEARCH_LIMIT):
         raise FareError(tr("This month's limit of {n} fare lookups is used up.", n=config.MONTHLY_SEARCH_LIMIT))
     return await _google(watch)

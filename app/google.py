@@ -30,10 +30,11 @@ LOGIN_SCOPE = "openid email profile"
 FEATURES = {
     "calendar": "https://www.googleapis.com/auth/calendar.events",
     "email_alerts": "https://www.googleapis.com/auth/gmail.send",
+    "drive_save": "https://www.googleapis.com/auth/drive.file",  # only files this app made
     "drive": "https://www.googleapis.com/auth/drive.readonly",
     "gmail": "https://www.googleapis.com/auth/gmail.readonly",
 }
-MAX_FILE = 20 * 1024 * 1024
+MAX_FILE = 80 * 1024 * 1024
 _access: dict[int, tuple[str, float]] = {}
 
 
@@ -114,11 +115,11 @@ async def _token(user_id: int, feature: str) -> str:
     return body["access_token"]
 
 
-async def _call(user_id: int, feature: str, method: str, url: str, *, ok=(200, 204), **kw) -> httpx.Response:
+async def _call(user_id: int, feature: str, method: str, url: str, *, ok=(200, 204), headers=None, **kw) -> httpx.Response:
     token = await _token(user_id, feature)
     try:
         async with httpx.AsyncClient(timeout=60, follow_redirects=True) as http:
-            r = await http.request(method, url, headers={"Authorization": f"Bearer {token}"}, **kw)
+            r = await http.request(method, url, headers={"Authorization": f"Bearer {token}"} | (headers or {}), **kw)
     except httpx.HTTPError:
         raise GoogleError(tr("Couldn't reach Google. Try again.")) from None
     if r.status_code not in ok:
@@ -140,6 +141,7 @@ async def disconnect(user_id: int) -> None:
         except (InvalidToken, httpx.HTTPError):
             pass  # the local copy is deleted either way
     db.run("UPDATE users SET refresh_token=NULL, scopes='' WHERE id=?", user_id)
+    db.run("DELETE FROM kv WHERE key=?", f"drive:{user_id}")  # switched off on purpose, so no alert about it
     _access.pop(user_id, None)
 
 
@@ -284,7 +286,7 @@ async def drive_download(user_id: int, file_id: str) -> tuple[str, bytes]:
     meta = (await _call(user_id, "drive", "GET", f"{DRIVE}/{file_id}",
                         params={"fields": "name,mimeType,size"})).json()
     if int(meta.get("size", 0)) > MAX_FILE:
-        raise GoogleError(tr("“{name}” is over 20 MB. Compress it, or upload only the itinerary pages.", name=meta["name"]))
+        raise GoogleError(tr("“{name}” is over 80 MB. Compress it, or upload only the itinerary pages.", name=meta["name"]))
     export = EXPORTS.get(meta["mimeType"])
     if export:
         r = await _call(user_id, "drive", "GET", f"{DRIVE}/{file_id}/export", params={"mimeType": export[0]})

@@ -44,8 +44,8 @@ YUE = {
     "Online check-in": "網上辦理登機",
     "Bookings saved offline": "將訂單儲存落手機，冇網絡都睇到",
     # validation
-    "not an IANA time zone such as Asia/Tokyo": "時區格式唔啱，例子：Asia/Tokyo",
-    "use 3-letter airport codes, such as HKG, or up to four like NRT,HND": "請用3個字母嘅機場代碼，例如 HKG；最多4個，例如 NRT,HND",
+    "use a big city in that time zone, such as Tokyo or London": "請輸入同一時區嘅大城市，例如東京或者 London",
+    "use a city such as Osaka, or up to four 3-letter airport codes such as NRT,HND": "請輸入城市，例如大阪，或者最多4個機場代碼，例如 NRT,HND",
     "use a 3-letter currency code such as HKD": "請用3個字母嘅貨幣代碼，例如 HKD",
     "the trip ends before it starts": "旅程嘅結束日早過開始日",
     "an item with an end date needs a start date": "有結束日期嘅項目都要有開始日期",
@@ -75,6 +75,24 @@ YUE = {
     "Claude couldn't find a receipt in this photo. Fill in the details yourself.": "Claude 喺相入面搵唔到收據，請自己填寫。",
     "The total couldn't be read.": "睇唔到總金額。",
     "The date couldn't be read.": "睇唔到日期。",
+    "Only a PDF can be over 20 MB. Compress this file, or import only the itinerary part.": "只有 PDF 可以超過 20 MB。請壓縮呢個檔案，或者只匯入行程嗰部分。",
+    "That PDF is over 20 MB and its pages are pictures, so there's no text to read. Import a screenshot of the itinerary pages instead.": "呢個 PDF 超過 20 MB，而且每頁都係圖片，冇文字可以讀。請改為匯入行程嗰幾頁嘅截圖。",
+    # the spreadsheet and its copy in Drive
+    "Trip": "旅程", "Destination": "目的地", "Starts": "開始", "Ends": "結束", "Ends on": "結束日期", "Time zone": "時區",
+    "Currency": "貨幣", "Budget": "預算", "Planned costs in {cur}": "計劃開支（{cur}）", "Total spent": "總開支", "My share": "我嘅開支", "Notes": "備註",
+    "The travel app replaces this sheet when the trip changes. Make changes in the app, not here.": "旅程一有改動，旅行管家就會更新呢份試算表。請喺應用程式改，唔好喺呢度改。",
+    "Yes": "係", "No": "否", "Date": "日期", "Type": "類型", "What": "項目", "Place": "地點", "Cost": "費用", "Booked": "已訂",
+    "Booking reference": "預訂編號", "Details": "詳情", "Category": "類別", "Amount": "金額", "Exchange rate": "匯率",
+    "Value in {cur}": "折合 {cur}", "Paid by": "邊個俾錢", "Paid to": "俾咗邊個", "Receipt photo": "收據相片", "{name}'s share": "{name}嗰份",
+    "Traveller": "旅伴", "Paid": "已付", "Share": "應付", "Balance": "結餘", "To settle up": "找數", "Pays": "俾錢俾",
+    "Amount in {cur}": "金額（{cur}）", "Checklist": "清單", "Done": "完成", "Plan": "行程", "Spending": "開支", "Who owes whom": "邊個爭邊個錢",
+    "From": "出發地", "To": "目的地", "Depart": "出發日期", "Return": "回程日期", "Adults": "成人", "Fare now": "而家票價", "Lowest seen": "見過最低價",
+    "My target": "目標價", "Fares": "機票", "Flight": "機票", "Hotel": "酒店", "Transport": "交通", "Food": "飲食", "Activity": "活動", "Shopping": "購物",
+    "Tax and fees": "稅項及費用", "Meeting": "會議", "Other": "其他", "Expense": "開支", "Income": "收入", "Transfer": "轉帳",
+    "Travel agent": "旅行管家", "Google Drive didn't create the folder. Try again.": "Google Drive 開唔到資料夾，請再試。",
+    "Saving to Google Drive has stopped": "已經停止儲存到 Google Drive",
+    "Google ended the connection. Turn it on again in Settings to keep the copy in your Drive up to date. Your trips are still safe in the app.": "Google 中斷咗連線。請喺設定重新開啟，雲端硬碟嘅副本先會繼續更新。旅程資料仍然安全咁喺應用程式入面。",
+    "This trip has no time zone, so times count as {zone} time. Add one under Edit trip.": "呢個旅程未有時區，所以時間會當係 {zone} 時間。請喺「編輯旅程」加返。",
     # plan checks
     ", ": "、",
     "“{b}” starts before “{a}” ends on {day}.": "{day} 撞時間：「{a}」未完，「{b}」就開始。",
@@ -103,9 +121,9 @@ YUE = {
     "That email has no readable text.": "呢封電郵冇可以讀取嘅文字。",
     "Changed {day}": "{day} 更新",
     "That isn't a Drive file.": "呢個唔係 Google 雲端硬碟檔案。",
-    "“{name}” is over 20 MB. Compress it, or upload only the itinerary pages.": "「{name}」超過 20 MB，請壓縮檔案，或者只上載行程嗰幾頁。",
+    "“{name}” is over 80 MB. Compress it, or upload only the itinerary pages.": "「{name}」超過 80 MB，請壓縮檔案，或者只上載行程嗰幾頁。",
     # fares
-    "No fare source is set up. Add SERPAPI_KEY to the .env file.": "未設定機票資料來源，請喺 .env 檔案加入 SERPAPI_KEY。",
+    "No fare source is set up. Add SERPAPI_KEY to the app's settings (Environment on Render).": "未設定機票資料來源，請喺程式設定（Render 嘅 Environment）加入 SERPAPI_KEY。",
     "This month's limit of {n} fare lookups is used up.": "今個月 {n} 次機票查詢已經用晒。",
     "Couldn't reach the fare service.": "連唔到機票資料服務。",
     "SerpApi didn't accept SERPAPI_KEY.": "SerpApi 唔接受你嘅 SERPAPI_KEY。",
@@ -145,7 +163,7 @@ YUE = {
     "This month's limit of {n} site scans is used up.": "今個月 {n} 次網站搜尋已經用晒。",
     "Check the fare at least once first.": "請先查一次機票價錢。",
     # Claude
-    "Add ANTHROPIC_API_KEY to the .env file to use the AI features.": "請喺 .env 檔案加入 ANTHROPIC_API_KEY，先可以用 AI 功能。",
+    "Add ANTHROPIC_API_KEY to the app's settings (Environment on Render) to use the AI features.": "請喺程式設定（Render 嘅 Environment）加入 ANTHROPIC_API_KEY，先可以用 AI 功能。",
     "Claude didn't accept ANTHROPIC_API_KEY.": "Claude 唔接受你嘅 ANTHROPIC_API_KEY。",
     "Claude is busy. Try again in a minute.": "Claude 而家好忙，請過一分鐘再試。",
     "Claude returned an error: {message}": "Claude 出錯：{message}",
@@ -171,5 +189,5 @@ YUE = {
     # web
     "Sign in first.": "請先登入。",
     "Google features need a real Google sign-in.": "Google 功能要用真正嘅 Google 帳戶登入先用到。",
-    "That file is over 20 MB. Compress it, or import only the itinerary pages.": "檔案超過 20 MB，請壓縮檔案，或者只匯入行程嗰幾頁。",
+    "That file is over 80 MB. Compress it, or import only the itinerary pages.": "檔案超過 80 MB，請壓縮檔案，或者只匯入行程嗰幾頁。",
 }

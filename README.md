@@ -14,6 +14,7 @@ A personal travel agent that you sign in to with Google. It keeps the plan for e
 - **Spending.** Record who paid for what, split it equally, by shares or by exact amounts, and see your share, the total and who owes whom. Handles refunds, transfers and other currencies, with totals by category and day.
 - **Receipt photos.** Take a photo of a receipt in any language. Claude fills in the shop, amount, currency, date and category; you check it and save. The photo stays with the expense. You can also add a photo to an expense you saved earlier; its details stay as they are.
 - **Assistant.** Ask about your trips, spending and fares in either language, or tell it "I paid ¥3,000 for lunch, split with Alex". It can change plans and fare watches and add expenses. It can't book, pay, delete or email.
+- **Copy in your Google Drive.** Turn it on once, and each trip gets its own folder with a Google Sheet (plan, spending, who owes whom, checklist, fares) and the receipt photos, updated within a minute of a change. You can also download a trip as an Excel file.
 - **Calendar.** Add a trip to Google Calendar, or download an `.ics` file.
 
 [How it compares with other travel apps, and what could come next](docs/app-review.md)
@@ -50,8 +51,9 @@ Signing in only shares your name and email. Each of these is off until you turn 
 | Feature | Google permission |
 |---|---|
 | Email me alerts | Send mail (the app only sends to yourself) |
+| Save to Google Drive | Create files, and see only the files this app made |
 | Google Calendar | View and edit events |
-| Google Drive | Read files |
+| Import from Google Drive | Read files |
 | Gmail booking emails | Read mail |
 
 ### 2. Live fares
@@ -85,7 +87,10 @@ Each push to that branch restarts the app with the new version. Trips and receip
 
 - The site scan finds offers on pages that search engines have indexed. It isn't a live price check, so confirm on the site. Only links from the listed sites are shown.
 - Fares come from Google Flights through SerpApi, so an airline that doesn't sell there won't show up.
-- Files over 20 MB can't be imported. Compress them, or export only the itinerary pages.
+- The Drive copy goes one way. The app replaces the sheet when the trip changes, so make changes in the app. Chats, alerts and settings aren't copied.
+- Deleting an expense also moves its photo to the Drive bin. Deleting a whole trip leaves its Drive folder alone.
+- PDFs can be up to 80 MB, other files up to 20 MB. From a PDF over 20 MB only the text is read, not the pictures.
+- Type a city such as Tokyo or 大阪 for a time zone or airport. For less common places, use an airport code.
 - Expenses in another currency use the exchange rate you type in; the app remembers the last one for that trip. Planned costs in other currencies aren't converted.
 - Travellers you add for splitting costs are just names. They don't get an account or see the trip.
 
@@ -95,6 +100,7 @@ Each push to that branch restarts the app with the new version. Trips and receip
 - Receipt photos are shrunk in your browser, which also removes hidden location details, and are kept in the same SQLite file. Only you can open them.
 - Documents you import, receipt photos, fare details, and what you tell the assistant are sent to Anthropic. The assistant runs on Claude Managed Agents, a beta service that keeps the chat until you press Delete chat.
 - Routes and dates are sent to SerpApi.
+- If you turn on saving to Drive, trips, expenses and receipt photos are copied to the Drive of the account you sign in with. Anyone you share that folder with can see them.
 
 ## Development
 

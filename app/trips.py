@@ -3,7 +3,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import config, db
+from . import config, db, places
 from .i18n import short_date, tr
 from .models import Draft, ItemIn, TripIn
 
@@ -59,12 +59,14 @@ def get_trip(user_id: int, trip_id: int) -> dict:
     trip["watch_ids"] = [r["id"] for r in db.rows("SELECT id FROM watches WHERE trip_id=?", trip_id)]
     trip["spend"] = spend(trip, trip["items"])
     trip["checks"] = checks(trip, trip["items"])
+    trip["airports"] = places.airports_in(trip["destination"] or trip["title"])
     return trip
 
 
 def create_trip(user_id: int, data: TripIn, checklist: list[str] | None = None) -> int:
     values = data.model_dump()
     values["currency"] = values["currency"] or config.CURRENCY
+    values["timezone"] = values["timezone"] or places.zone(values["destination"] or "")
     trip_id = db.insert("trips", user_id=user_id, created_at=db.now(), **values)
     seen = set()
     for text in [tr(x) for x in STARTER_CHECKLIST] + (checklist or []):
@@ -79,6 +81,9 @@ def update_trip(user_id: int, trip_id: int, data: TripIn) -> None:
     old = owned_trip(user_id, trip_id)
     values = data.model_dump()
     values["currency"] = values["currency"] or config.CURRENCY
+    guessed = old["timezone"] and old["timezone"] == places.zone(old["destination"] or "")
+    if not values["timezone"] or (guessed and values["timezone"] == old["timezone"]):
+        values["timezone"] = places.zone(values["destination"] or "") or values["timezone"]
     if values["currency"] != old["currency"] and db.one("SELECT 1 AS x FROM expenses WHERE trip_id=?", trip_id):
         raise ValueError(tr("This trip already has expenses added up in {cur}, so its currency can't change.",
                             cur=old["currency"]))
@@ -218,6 +223,9 @@ def checks(trip: dict, items: list[dict]) -> list[dict]:
             else:
                 warn(tr("{n} days to go and not marked as booked: {items}.", n=left, items=names))
 
+    if trip["destination"] and not trip["timezone"] and any(i["start_time"] and not i["tz"] for i in items):
+        info(tr("This trip has no time zone, so times count as {zone} time. Add one under Edit trip.",
+                zone=config.TIMEZONE.rsplit("/", 1)[-1].replace("_", " ")))
     undated = sum(1 for i in items if not i["day"])
     if undated:
         info(tr("{n} item(s) with no date yet.", n=undated))
