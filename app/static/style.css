@@ -183,6 +183,11 @@ summary { cursor: pointer; font-weight: 600; padding: .3rem 0; }
 .map { position: relative; height: min(70dvh, 44rem); min-height: 22rem; border-radius: 10px; overflow: hidden; background: #dfe6e7; }
 .map.full { position: fixed; inset: 0; z-index: 5; height: auto; border-radius: 0; }
 body:has(.map.full) { overflow: hidden; }
+.small-map { margin-bottom: 1.5rem; min-height: 22rem; }
+.small-map .map:not(.full) { height: 22rem; min-height: 0; }
+.google { display: block; width: 100%; height: min(70dvh, 44rem); border: 0; border-radius: 10px; background: #dfe6e7; }
+.small-map .google { height: 22rem; }
+.pick button[aria-pressed=true] { background: var(--deep); color: var(--on-deep); }
 .canvas { position: absolute; inset: 0; isolation: isolate; font: inherit; background: #dfe6e7; }
 .canvas.aiming, .canvas.aiming .pin { cursor: crosshair; }
 .pin { display: grid; place-items: center; filter: drop-shadow(0 1px 2px #0008); }

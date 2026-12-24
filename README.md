@@ -8,7 +8,7 @@ A personal travel agent that you sign in to with Google. It keeps the plan for e
 
 - **Trips.** Import a plan from a PDF, Word or Excel file, screenshot, pasted text, Google Drive or a booking email. You check the result before it's saved.
 - **Plan checks.** Points out time clashes, nights without a hotel, empty days, unbooked items and overspending.
-- **Trip map.** Every place in the plan as a pin, with an icon and colour for flights, hotels, transport, sights and food. Tap a pin for the date, time, type and details, or for directions in Google Maps. Show one day with its route, hide types from the legend, search for a place and add it to the plan, or tap the map to put a pin where you want it. Maps can be moved to and from Google My Maps as a file.
+- **Trip map.** Shown on the trip's own page, above the plan, and larger with more tools under **Map**. Every place in the plan is a pin, with an icon and colour for flights, hotels, transport, sights and food. Tap a pin for the date, time, type and details, or for directions in Google Maps. Show one day with its route, hide types from the legend, search for a place and add it to the plan, or tap the map to put a pin where you want it. You can also paste the link to your own Google My Maps map to show it with the trip, or move pins to and from My Maps as a file.
 - **Live fares.** Looks up fares in the Hong Kong edition of Google Flights, in HKD, every 12 hours.
 - **Hong Kong sites.** Claude searches airline, agency and deal sites such as Cathay Pacific, HK Express, Trip.com HK, Wing On Travel and hutchgo every 48 hours.
 - **Alerts.** Fare hits your target, new low, below the usual range, rising fast, or cheaper than you paid. Also reminders 14 and 3 days before a trip. They always show in the app. For each fare you choose whether they also come by Gmail, once you turn on Gmail reminders in Settings. If an email fails, the app keeps trying for a day.
@@ -78,7 +78,7 @@ Fares are only checked while the app is running, so use a computer or server tha
 [`render.yaml`](render.yaml) describes the server and its storage. It costs about US$7.25 a month (check [Render's prices](https://render.com/pricing)); Claude and SerpApi are billed separately.
 
 1. In the [Render dashboard](https://dashboard.render.com/), choose **New > Blueprint**, connect this repository and pick `main`.
-2. Fill in the values it asks for: your Google address, the Google client ID and secret, and the SerpApi and Claude keys. The last two can be added later under **Environment**.
+2. Fill in the values it asks for: your Google address, the Google client ID and secret, and the SerpApi and Claude keys. For either of the last two, you can type `later` and add the real key afterwards under **Environment**.
 3. When it's running, copy its address, such as `https://travel-agent-xxxx.onrender.com`. In your Google client, add that address followed by `/auth/callback` as another redirect URI.
 4. Open the address and sign in.
 
@@ -93,7 +93,8 @@ When a change reaches `main` and passes its checks on GitHub, Render restarts th
 - Deleting an expense also moves its photo to the Drive bin. Deleting a whole trip leaves its Drive folder alone.
 - PDFs can be up to 80 MB, other files up to 20 MB. From a PDF over 20 MB only the text is read, not the pictures.
 - The map finds places from their names, one a second, the first time you open it with place search turned on. The full name works best, in English or the local language. If a pin is wrong, open it and press **Move pin**. Anything it can't find is listed under the map for you to place.
-- From Google My Maps, only pins come across, not lines, shapes or photos. Google gives apps no direct way in, so it works with a file: in My Maps, open the map's menu and choose **Export to KML/KMZ**. If offered, leave out the "keep data up to date" option, because that file holds only a link.
+- To show your own Google map with a trip, first share it in My Maps so that anyone with the link can view it. Anyone who has that link can then see it. The link must contain `google.com/maps/d/`; short links don't work, so open one first and copy the address.
+- From a Google My Maps file, only pins come across, not lines, shapes or photos. Google gives apps no direct way in, so it works with a file: in My Maps, open the map's menu and choose **Export to KML/KMZ**. If offered, leave out the "keep data up to date" option, because that file holds only a link.
 - Type a city such as Tokyo or 大阪 for a time zone or airport. For less common places, use an airport code.
 - Expenses in another currency use the exchange rate you type in; the app remembers the last one for that trip. Planned costs in other currencies aren't converted.
 - Travellers you add for splitting costs are just names. They don't get an account or see the trip.
@@ -104,7 +105,7 @@ When a change reaches `main` and passes its checks on GitHub, Render restarts th
 - Receipt photos are shrunk in your browser, which also removes hidden location details, and are kept in the same SQLite file. Only you can open them.
 - Documents you import, receipt photos, fare details, and what you tell the assistant are sent to Anthropic. The assistant runs on Claude Managed Agents, a beta service that keeps the chat until you press Delete chat.
 - Routes and dates are sent to SerpApi.
-- Place search on the map is off until you turn it on. Then, when you open a trip's map, its place names are sent to OpenStreetMap to find them, without your name or your account. Items with no place send their title, if they're a hotel or an activity. With Claude switched on, the names it can't find go to Anthropic too. Your browser loads the map pictures straight from OpenStreetMap.
+- Place search on the map is off until you turn it on. Then, when you open a trip's map, its place names are sent to OpenStreetMap to find them, without your name or your account. Items with no place send their title, if they're a hotel or an activity. With Claude switched on, the names it can't find go to Anthropic too. Your browser loads the map pictures straight from OpenStreetMap. A My Maps map you choose to show comes straight from Google.
 - If you turn on saving to Drive, trips, expenses and receipt photos are copied to the Drive of the account you sign in with. Anyone you share that folder with can see them.
 
 ## Map service rules

@@ -37,6 +37,15 @@ async def move_pin(item_id: int, data: Spot, user: User):
     return {}
 
 
+class MyMap(Strict):
+    link: str = Field(max_length=2000)
+
+
+@router.put("/api/trips/{trip_id}/my-map")
+async def show_my_map(trip_id: int, data: MyMap, user: User):
+    return {"my_map": maps.set_my_map(user["id"], trip_id, data.link)}
+
+
 class FindPlaces(Strict):
     on: bool
 

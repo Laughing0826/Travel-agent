@@ -13,7 +13,8 @@ from . import ai, config, db, drive_copy, flights, google, maps, monitor, trips
 from .routes import ROUTERS
 
 STATIC = Path(__file__).parent / "static"
-TILE_HOST = "/".join(config.TILE_URL.split("/")[:3]).replace("{s}", "*")  # map pictures, the only thing from elsewhere
+TILE_HOST = "/".join(config.TILE_URL.split("/")[:3]).replace("{s}", "*")  # map pictures
+MY_MAPS = "https://www.google.com/maps/d/"  # a My Maps map someone chose to show; nothing else comes from elsewhere
 
 
 @asynccontextmanager
@@ -37,7 +38,7 @@ async def guard(request: Request, call_next):
         return JSONResponse({"detail": "Reload the page and try again."}, 403)
     response = await call_next(request)
     response.headers["Content-Security-Policy"] = (
-        f"default-src 'self'; img-src 'self' data: {TILE_HOST}; object-src 'none'; base-uri 'none'; "
+        f"default-src 'self'; img-src 'self' data: {TILE_HOST}; frame-src {MY_MAPS}; object-src 'none'; base-uri 'none'; "
         "frame-ancestors 'none'; form-action 'self'")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
