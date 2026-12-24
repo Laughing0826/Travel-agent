@@ -76,12 +76,12 @@ Fares are only checked while the app is running, so use a computer or server tha
 
 [`render.yaml`](render.yaml) describes the server and its storage. It costs about US$7.25 a month (check [Render's prices](https://render.com/pricing)); Claude and SerpApi are billed separately.
 
-1. In the [Render dashboard](https://dashboard.render.com/), choose **New > Blueprint**, connect this repository and pick the branch.
+1. In the [Render dashboard](https://dashboard.render.com/), choose **New > Blueprint**, connect this repository and pick `main`.
 2. Fill in the values it asks for: your Google address, the Google client ID and secret, and the SerpApi and Claude keys. The last two can be added later under **Environment**.
 3. When it's running, copy its address, such as `https://travel-agent-xxxx.onrender.com`. In your Google client, add that address followed by `/auth/callback` as another redirect URI.
 4. Open the address and sign in.
 
-Each push to that branch restarts the app with the new version. Trips and receipts are kept. If you use your own domain, set `BASE_URL` to it and add its redirect URI too.
+When a change reaches `main` and passes its checks on GitHub, Render restarts the app with it. Trips and receipts are kept. If you use your own domain, set `BASE_URL` to it and add its redirect URI too.
 
 ## Good to know
 
@@ -105,9 +105,33 @@ Each push to that branch restarts the app with the new version. Trips and receip
 
 ## Development
 
+### One side branch for each function
+
+`main` is the app. Each function has a side branch, and its code reaches the app when that branch is merged into `main`.
+
+| Function | Side branch | Server (`app/`) | Screens (`app/static/`) | Tests |
+|---|---|---|---|---|
+| Shared base: start-up, database, security, page frame, automatic checks | `feature/app-base` | `main.py`, `web.py`, `db.py`, `models.py`, `config.py` | `app.js`, `core.js`, `style.css` | `test_app.py` |
+
+To change a function, or add one:
+
 ```sh
-pip install -r requirements-dev.txt
-python -m pytest
+git switch main && git pull
+git switch feature/spending && git merge main   # or, for a new function: git switch -c feature/its-name
+# change the code, run the checks below, commit
+git push -u origin HEAD
+git switch main && git merge --no-ff feature/spending && git push
+```
+
+GitHub runs the checks on every push, to every branch (`.github/workflows/checks.yml`).
+
+### Checks
+
+```sh
+pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest        # tests
+ruff check .            # likely mistakes in the server
+npx eslint@10.17.0 .    # likely mistakes in the screens
 ```
 
 The tests use fake Google, SerpApi and Claude responses. To change the wording, edit `app/i18n.py` (alerts, warnings, errors) or `app/static/yue.js` (screens). A test fails if a sentence has no Cantonese.

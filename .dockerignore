@@ -4,3 +4,6 @@ data
 .venv
 tests
 __pycache__
+.github
+docs
+*.md

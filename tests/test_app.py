@@ -1,30 +1,19 @@
 import asyncio
 import io
+import json
+import re
 from datetime import timedelta
+from pathlib import Path
 from types import SimpleNamespace as NS
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from fastapi.testclient import TestClient
 
-from app import agent, ai, calendar_file, config, db, flights, google, main, monitor, trips
-from app.models import ItemIn, TripIn, WatchIn
+from app import agent, ai, calendar_file, config, db, drive_copy, flights, google, i18n, main, monitor, spending, trips
+from app.models import ItemIn, WatchIn
+from helpers import JPEG, _group, day, make_trip, make_watch
 
-
-def day(n):
-    return (trips.today() + timedelta(days=n)).isoformat()
-
-
-def make_trip(uid, **kw):
-    return trips.create_trip(uid, TripIn(**{"title": "Tokyo", "start_date": day(60), "end_date": day(63),
-                                            "timezone": "Asia/Tokyo"} | kw))
-
-
-def make_watch(uid, **kw):
-    return monitor.create_watch(uid, WatchIn(**{"origin": "hkg", "destination": "NRT", "depart_date": day(60),
-                                                "return_date": day(65)} | kw))
-
-
-# ---------- plans ----------
 
 def test_checks_find_clashes_missing_nights_and_overspend(user):
     t = make_trip(user, budget=1000)
@@ -95,8 +84,6 @@ def test_calendar_events(user):
     ics = calendar_file.build(trip, items, db.now())
     assert "SUMMARY:Inn\\; east" in ics and f"{day(61).replace('-', '')}T143000Z" in ics
 
-
-# ---------- fares ----------
 
 GOOGLE = {
     "best_flights": [{"price": 2400, "total_duration": 260, "flights": [
@@ -169,8 +156,6 @@ def test_monthly_limit_stops_lookups(user, monkeypatch):
     assert monitor.check_interval() > timedelta(hours=40)
 
 
-# ---------- Hong Kong site scan ----------
-
 def deal(url, **kw):
     return ai.FoundDeal(**{"title": "Sale", "url": url, "price_per_adult": 1500, "currency": "HKD",
                            "trip_type": "return", "dates_match": "yes", "travel_period": None, "book_by": None} | kw)
@@ -208,10 +193,7 @@ def test_links_open_hong_kong_sites(user):
         assert ai.on_hk_site(link["url"])
 
 
-# ---------- access ----------
-
 def test_api_needs_sign_in_and_header(web):
-    from fastapi.testclient import TestClient
     assert TestClient(main.app).get("/api/trips").status_code == 401
     assert web.post("/api/trips", json={"title": "x"}, headers={"x-travel-agent": ""}).status_code == 403
 
@@ -239,7 +221,6 @@ def test_users_cannot_reach_each_others_data(web, user):
 
 @pytest.fixture
 def real(user, monkeypatch):
-    from fastapi.testclient import TestClient
     monkeypatch.setattr(config, "DEMO_MODE", False)
     return TestClient(main.app, headers={"x-travel-agent": "1"}, follow_redirects=False)
 
@@ -288,8 +269,6 @@ def test_unsafe_settings_stop_the_app(monkeypatch):
     monkeypatch.setattr(config, "ALLOWED_EMAILS", set())
     assert any("ALLOWED_EMAILS" in p for p in config.problems())
 
-
-# ---------- assistant ----------
 
 class FakeClaude:
     """Just enough of the Managed Agents API to run one turn, with a dropped stream in the middle."""
@@ -384,8 +363,6 @@ def test_mail_only_goes_to_the_user_and_html_is_stripped():
     assert google.strip_html("<style>x</style><p>CX&nbsp;520</p><script>bad()</script>") == "CX 520"
 
 
-# ---------- languages ----------
-
 def _keys_in(path, call):
     import ast
     return {n.args[0].value for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.Call)
@@ -393,10 +370,8 @@ def _keys_in(path, call):
 
 
 def test_every_server_sentence_has_cantonese():
-    import re
-    from pathlib import Path
     from app.i18n import YUE
-    used = set().union(*(_keys_in(p, "tr") for p in Path("app").glob("*.py")))
+    used = set().union(*(_keys_in(p, "tr") for p in Path("app").rglob("*.py")))
     used |= set(trips.STARTER_CHECKLIST) | set(agent.STOPPED.values())
     missing = used - YUE.keys()
     assert not missing, missing
@@ -416,7 +391,6 @@ def test_cantonese_reaches_checks_errors_and_alerts(web, user):
     assert "機場代碼" in bad["detail"][0]["msg"]
 
     async def from_the_background():
-        from app import i18n
         i18n.use("en")  # the monitor loop starts with no user
         await monitor.remind()
     asyncio.run(from_the_background())
@@ -428,29 +402,15 @@ def test_cantonese_reaches_checks_errors_and_alerts(web, user):
 
 
 def test_every_screen_text_has_cantonese():
-    import re
-    from pathlib import Path
     yue = dict(re.findall(r'"((?:[^"\\]|\\.)*)":\s*"((?:[^"\\]|\\.)*)"', Path("app/static/yue.js").read_text()))
-    code, page = Path("app/static/app.js").read_text(), Path("app/static/index.html").read_text()
+    screens = [p for p in sorted(Path("app/static").glob("*.js")) if p.name != "yue.js"]
+    code, page = "\n".join(p.read_text() for p in screens), Path("app/static/index.html").read_text()
     used = set(re.findall(r'\bT\((?:[^"()]*\? )?"((?:[^"\\]|\\.)*)"', code)) | set(re.findall(r'data-t="([^"]*)"', page))
     used |= set(re.findall(r'\["\w+", "([A-Z][^"]+)"', code[code.index("const F = {"):code.index("function form(")]))
     missing = used - yue.keys()
     assert len(used) > 150 and not missing, missing
     holes = lambda s: set(re.findall(r"{(\w+)}", s))
     assert not [k for k, v in yue.items() if holes(k) != holes(v)]
-
-
-# ---------- spending ----------
-
-def _group(web, **trip):
-    t = web.post("/api/trips", json={"title": "北海道", "currency": "JPY"} | trip).json()["id"]
-    alex = web.post(f"/api/trips/{t}/people", json={"name": "Alex"}).json()["id"]
-    me = next(p["id"] for p in web.get(f"/api/trips/{t}/spending").json()["people"] if p["is_me"])
-
-    def add(**e):
-        body = {"title": "x", "day": "2026-08-04", "payer_id": me, "shares": {me: 1, alex: 1}} | e
-        return web.post(f"/api/trips/{t}/expenses", json=body)
-    return t, me, alex, add, lambda: web.get(f"/api/trips/{t}/spending").json()
 
 
 def test_split_always_adds_up():
@@ -552,16 +512,10 @@ def test_assistant_records_an_expense(user):
     run = lambda tool, **a: asyncio.run(agent.call_tool(user, tool, a))
     run("add_traveller", trip_id=t, name="Alex")
     run("add_expense", trip_id=t, title="Lunch", amount=3000, day=day(60), category="food", paid_by="alex")
-    import json
     s = json.loads(run("get_trip_spending", trip_id=t))
     assert s["total"] == 3000 and s["mine"] == 1500 and s["settle"][0]["amount"] == 1500
     with pytest.raises(ValueError, match="Travellers"):
         run("add_expense", trip_id=t, title="Tea", amount=1, day=day(60), paid_by="Nobody")
-
-
-# ---------- receipt photos ----------
-
-JPEG = b"\xff\xd8\xff\xe0" + b"0" * 200
 
 
 def _receipt(**kw):
@@ -591,7 +545,6 @@ def test_receipt_stays_with_its_expense(web):
 def test_receipt_uploads_are_checked_and_private(web, user, monkeypatch):
     t, *_ = _group(web)
     send = lambda data: web.post(f"/api/trips/{t}/receipts", files={"file": ("r.jpg", data, "image/jpeg")})
-    from app import spending
     for bad in (b"<svg onload=alert(1)>", b"", JPEG + b"0" * spending.MAX_PHOTO):
         assert send(bad).status_code == 400
     r = send(JPEG).json()["id"]
@@ -623,7 +576,6 @@ def test_receipt_values_are_sanity_checked(user, monkeypatch):
 
 def test_receipt_request_through_the_real_sdk(user, monkeypatch):
     """The SDK builds the request and parses the stream; only the network is faked."""
-    import json
     import anthropic
     import httpx2
     sent = {}
@@ -664,8 +616,6 @@ def test_address_comes_from_the_host(env, expected):
     assert out.stdout.strip() == expected
 
 
-# ---------- places ----------
-
 @pytest.mark.parametrize("text, zone", [
     ("Tokyo", "Asia/Tokyo"), ("asia/tokyo", "Asia/Tokyo"), ("Osaka and Kyoto, Japan", "Asia/Tokyo"), ("Japan", "Asia/Tokyo"),
     ("大阪、京都", "Asia/Tokyo"), ("New York", "America/New_York"), ("Tokyo and Seoul", None), ("female", None), ("", None)])
@@ -697,8 +647,6 @@ def test_fare_watch_accepts_city_names():
     with pytest.raises(ValueError):
         w("Atlantis")
 
-
-# ---------- the spreadsheet and its copy in Drive ----------
 
 def _book(data):
     import io
@@ -736,7 +684,6 @@ class FakeDrive:
 
     def answer(self, request):
         import email
-        import json
         import httpx
         assert request.headers["authorization"] == "Bearer tok"
         path, up = request.url.path, "/upload" in request.url.path
@@ -770,13 +717,11 @@ class FakeDrive:
 def drive(user, monkeypatch):
     db.update("users", user, refresh_token="x", scopes=google.FEATURES["drive_save"])
     monkeypatch.setitem(google._access, user, ("tok", float("inf")))
-    from app import drive_copy
     drive_copy._retry.clear()
     return FakeDrive(monkeypatch)
 
 
 def test_everything_entered_is_copied_to_drive(web, user, drive):
-    from app import drive_copy
     save = lambda: asyncio.run(drive_copy.tick())
     t, me, alex, add, now = _group(web, title="Osaka")
     photo = web.post(f"/api/trips/{t}/receipts", files={"file": ("r.jpg", JPEG, "image/jpeg")}).json()["id"]
@@ -804,7 +749,6 @@ def test_everything_entered_is_copied_to_drive(web, user, drive):
 
 
 def test_drive_copy_survives_deletions_on_either_side(web, user, drive):
-    from app import drive_copy
     save = lambda: asyncio.run(drive_copy.tick())
     t = web.post("/api/trips", json={"title": "One"}).json()["id"]
     save()
@@ -820,7 +764,6 @@ def test_drive_copy_survives_deletions_on_either_side(web, user, drive):
 
 
 def test_drive_problems_are_shown_and_retried(web, user, drive, monkeypatch):
-    from app import drive_copy
     save = lambda: asyncio.run(drive_copy.tick())
     web.post("/api/trips", json={"title": "One"})
     drive.down = 500
@@ -833,7 +776,6 @@ def test_drive_problems_are_shown_and_retried(web, user, drive, monkeypatch):
 
 
 def test_losing_the_google_connection_is_said_once_in_the_app(web, user, monkeypatch):
-    from app import drive_copy
     import httpx
     db.update("users", user, refresh_token=google._box().encrypt(b"r").decode(),
               scopes=" ".join(google.FEATURES[f] for f in ("email_alerts", "drive_save")))
@@ -859,7 +801,6 @@ def test_losing_the_google_connection_is_said_once_in_the_app(web, user, monkeyp
 
 
 def test_switching_drive_off_on_purpose_raises_no_alert(web, user, drive, monkeypatch):
-    from app import drive_copy
     asyncio.run(drive_copy.tick())
     db.update("users", user, refresh_token="unreadable")
     web.delete("/api/google")
@@ -884,7 +825,6 @@ def test_big_agency_pdf_is_read_as_text(monkeypatch):
 
 
 def test_one_persons_drive_problem_does_not_stop_the_others(web, user, drive, monkeypatch):
-    from app import drive_copy
     first = db.insert("users", email="o@example.com", name="O", refresh_token="x", scopes=google.FEATURES["drive_save"])
     seen = []
 
@@ -895,8 +835,6 @@ def test_one_persons_drive_problem_does_not_stop_the_others(web, user, drive, mo
     asyncio.run(drive_copy.tick())
     assert sorted(seen) == sorted([user, first])
 
-
-# ---------- reminders in the app and by Gmail ----------
 
 @pytest.fixture
 def gmail(user, monkeypatch):

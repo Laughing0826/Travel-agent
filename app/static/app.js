@@ -1,143 +1,14 @@
-// All text goes in through textContent, never as HTML: plans, emails and web offers are other people's words.
-import YUE from "/static/yue.js";
+// Starts the app: the sign-in page, the top bar and which page to show.
+import YUE from "./yue.js";
+import { act, api, cap, cash, confirmBox, F, form, h, linked, me, money, nice, render, route, safe, setMe, shell,
+  span, sv, toast, view, when } from "./core.js";
 
 const LANGS = [["en", "English"], ["yue", "廣東話"]];
-let lang = localStorage.getItem("lang") || (/^(zh|yue)/i.test(navigator.language) ? "yue" : "en");
-const T = (text, v = {}) => (lang === "yue" && YUE[text] || text).replace(/{(\w+)}/g, (_, k) => v[k]);
+export let lang = localStorage.getItem("lang") || (/^(zh|yue)/i.test(navigator.language) ? "yue" : "en");
+export const T = (text, v = {}) => (lang === "yue" && YUE[text] || text).replace(/{(\w+)}/g, (_, k) => v[k]);
 const commas = parts => parts.filter(Boolean).join(lang === "yue" ? "，" : ", ");
 const sentences = parts => parts.filter(Boolean).join(lang === "yue" ? "" : " ");
-const locale = () => lang === "yue" ? "zh-HK" : "en-GB";
-const route = w => T("{o} to {d}", { o: w.origin, d: w.destination });
-const cap = x => (x[0].toUpperCase() + x.slice(1)).replace("_", " ");
-
-const view = document.getElementById("view");
-let me = null;
-
-function h(tag, props, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props || {})) {
-    if (v === null || v === undefined || v === false) continue;
-    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else if (k === "class") el.className = v;
-    else if (k === "value" || k === "checked") el[k] = v;
-    else el.setAttribute(k, v === true ? "" : v);
-  }
-  el.append(...kids.flat(3).filter(x => x !== null && x !== undefined && x !== false));
-  return el;
-}
-
-async function api(method, path, body) {
-  const opt = { method, headers: { "x-travel-agent": "1" } };
-  if (body instanceof FormData) opt.body = body;
-  else if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers["content-type"] = "application/json"; }
-  let r;
-  try { r = await fetch(path, opt); } catch { throw new Error(T("Can't reach the app. Check your internet connection and try again.")); }
-  const data = await r.json().catch(() => ({}));
-  if (r.status === 401) { me = null; welcome(); throw new Error(T("Sign in first.")); }
-  if (!r.ok) {
-    const d = data.detail;
-    throw new Error(Array.isArray(d)
-      ? d.map(x => { const own = x.type === "value_error", field = Object.values(F).flat().find(f => f[0] === x.loc.at(-1));
-        const why = own ? x.msg.replace("Value error, ", "") : lang === "yue" ? T("this isn't filled in correctly") : x.msg;
-        return field ? `${T(field[1])}${lang === "yue" ? "：" : ": "}${why}` : why; }).join(". ")
-      : d || T("Something went wrong ({n}).", { n: r.status }));
-  }
-  return data;
-}
-
-let toastTimer;
-function toast(text) {
-  const t = document.getElementById("toast");
-  t.textContent = text; t.className = "on";
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = "", 5000);
-}
-const act = (label, fn, props = {}) => {
-  const b = h("button", { type: "button", ...props, onclick: async () => {
-    const was = b.textContent;
-    b.disabled = true; if (props.busy) b.textContent = props.busy;
-    try { await fn(); } catch (e) { toast(e.message); } finally { b.disabled = false; b.textContent = was; }
-  } }, label);
-  b.removeAttribute("busy");
-  return b;
-};
-
-const money = (n, cur) => `${cur} ${Math.round(n).toLocaleString("en")}`;
-const cash = (n, cur) => `${n < 0 ? "-" : ""}${cur && cur + " "}${Math.abs(n).toLocaleString("en", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
-const nice = (d, opt = { day: "numeric", month: "short", year: "numeric" }) =>
-  d ? new Date(d.length === 10 ? d + "T12:00" : d).toLocaleDateString(locale(), opt) : "";
-const when = d => d ? new Date(d).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : T("never");
-const span = t => t.start_date ? (t.end_date && t.end_date !== t.start_date ? T("{a} to {b}", { a: nice(t.start_date), b: nice(t.end_date) }) : nice(t.start_date)) : T("No dates yet");
-
-// ---------- forms ----------
-
-const F = {
-  trip: [["title", "Trip name", "text", { required: true, wide: true }], ["destination", "Destination", "text"],
-    ["start_date", "Starts", "date"], ["end_date", "Ends", "date"],
-    ["timezone", "Time zone", "text", { placeholder: "Same as destination" }], ["budget", "Budget", "number"],
-    ["currency", "Currency", "text", { maxlength: 3 }], ["notes", "Notes", "area", { wide: true }]],
-  item: [["title", "What", "text", { required: true, wide: true }],
-    ["kind", "Type", ["flight", "hotel", "transport", "activity", "food", "meeting", "other"]],
-    ["day", "Date", "date"], ["start_time", "Starts", "time"], ["end_day", "Ends on (if later)", "date"], ["end_time", "Ends", "time"],
-    ["location", "Place", "text"], ["cost", "Cost", "number"], ["currency", "Currency", "text", { maxlength: 3 }],
-    ["confirmation", "Booking reference", "text"], ["tz", "Start time zone (if different)", "text"], ["end_tz", "End time zone (if different)", "text"],
-    ["details", "Details", "area", { wide: true }], ["booked", "Booked", "check"]],
-  watch: [["origin", "From (city or airport)", "text", { required: true, placeholder: "HKG" }],
-    ["destination", "To (city or airport)", "text", { required: true, placeholder: "Osaka" }],
-    ["depart_date", "Depart", "date", { required: true }], ["return_date", "Return (blank for one way)", "date"],
-    ["adults", "Adults", "number", { min: 1, max: 9 }], ["cabin", "Cabin", ["economy", "premium_economy", "business", "first"]],
-    ["max_stops", "Stops", [["", "Any"], ["0", "Direct only"], ["1", "Up to 1"], ["2", "Up to 2"]]],
-    ["target_price", "Alert me at or below (total)", "number"], ["currency", "Currency", "text", { maxlength: 3 }],
-    ["by_email", "Send reminders", [["1", "In the app and by Gmail"], ["0", "In the app only"]], { wide: true }]],
-  // Labels only: the expense form is built by hand, below.
-  expense: [["title", "What"], ["amount", "Amount"], ["currency", "Currency"], ["rate", "Exchange rate"], ["category", "Category"],
-    ["payer_id", "Paid by"], ["to_id", "Paid to"], ["day", "Date"], ["shares", "Split"]],
-  person: [["name", "Name", "text", { required: true, maxlength: 60 }]],
-};
-
-function form(title, fields, values, saveLabel, save, extra) {
-  const problem = h("p", { class: "problem", role: "alert" });
-  const inputs = {};
-  const rows = fields.map(([name, label, type, opt = {}]) => {
-    const v = values[name] ?? "";
-    let input;
-    if (Array.isArray(type)) {
-      input = h("select", { name }, type.map(o => Array.isArray(o) ? h("option", { value: o[0] }, T(o[1]))
-        : h("option", { value: o }, T(cap(o)))));
-      input.value = String(v);
-      if (input.selectedIndex < 0) input.selectedIndex = 0;
-    } else if (type === "area") input = h("textarea", { name, rows: 3, value: v });
-    else if (type === "check") input = h("input", { type: "checkbox", name, checked: !!v });
-    else { const { wide, ...attrs } = opt; if (attrs.placeholder) attrs.placeholder = T(attrs.placeholder); input = h("input", { name, type, value: v, ...(type === "number" ? { min: 0, step: "any" } : {}), ...attrs }); }
-    inputs[name] = [input, type];
-    return type === "check" ? h("label", { class: "check wide" }, input, h("span", {}, T(label)))
-      : h("label", { class: opt.wide ? "wide" : "" }, T(label), input);
-  });
-  const d = h("dialog", { "aria-label": title });
-  const go = h("button", { class: "main" }, saveLabel);
-  d.append(h("form", { onsubmit: async e => {
-    e.preventDefault();
-    const out = {};
-    for (const [k, [el, type]] of Object.entries(inputs))
-      out[k] = type === "check" ? el.checked : el.value === "" ? null
-        : type === "number" || k === "max_stops" || k === "by_email" ? Number(el.value) : el.value;
-    go.disabled = true;
-    try { await save(out); d.close(); } catch (err) { problem.textContent = err.message; } finally { go.disabled = false; }
-  } }, h("h2", {}, title), h("div", { class: "fields" }, rows), problem,
-    h("div", { class: "row" }, go, h("button", { type: "button", onclick: () => d.close() }, T("Cancel")), extra && extra(d))));
-  d.addEventListener("close", () => d.remove());
-  document.body.append(d); d.showModal();
-  return d;
-}
-
-function confirmBox(question, label, fn) {
-  const d = h("dialog", { "aria-label": question }, h("div", { class: "stack" }, h("p", {}, question), h("div", { class: "row" },
-    act(label, async () => { await fn(); d.close(); }, { class: "bad" }),
-    h("button", { type: "button", onclick: () => d.close() }, T("Keep it")))));
-  d.addEventListener("close", () => d.remove());
-  document.body.append(d); d.showModal();
-}
-
-// ---------- pages ----------
+export const locale = () => lang === "yue" ? "zh-HK" : "en-GB";
 
 function langPicker() {
   return h("div", { class: "langs", role: "group", "aria-label": "Language / 語言" }, LANGS.map(([code, name]) =>
@@ -147,7 +18,7 @@ function langPicker() {
 async function setLang(code) {
   if (me) await api("PUT", "/api/language", { lang: code });
   useLang(code);
-  me ? render() : welcome();
+  me ? render() : shell.welcome();
 }
 
 function useLang(code) {
@@ -259,10 +130,9 @@ async function tripPage(id) {
         !me.features.calendar && !me.demo && h("p", { class: "small soft" }, h("a", { href: "#/settings" }, T("Connect Google Calendar")), " ", T("to add the plan in one press.")))))];
 }
 
-// ---------- spending ----------
-
 const CATS = { flight: ["✈️", "Flight"], hotel: ["🏨", "Hotel"], transport: ["🚆", "Transport"], food: ["🍜", "Food"],
   activity: ["🎟️", "Activity"], shopping: ["🛍️", "Shopping"], fees: ["🧾", "Tax and fees"], other: ["💴", "Other"] };
+
 const SPLITS = [["equal", "Equally"], ["shares", "By shares"], ["amounts", "By amount"]];
 const KINDS = [["expense", "Expense"], ["income", "Income"], ["transfer", "Transfer"]];
 const cents = cur => { try { return new Intl.NumberFormat("en", { style: "currency", currency: cur }).resolvedOptions().maximumFractionDigits; } catch { return 2; } };
@@ -469,17 +339,12 @@ function importPage(tripId) {
     pick("gmail", T("Booking emails in Gmail"), T("Lets the app read your Gmail, to list likely booking emails for you to pick from."), false))];
 }
 
-// ---------- fares ----------
-
 function watchForm(values = {}) {
   form(T("Watch a fare"), F.watch, { origin: me.home, adults: 1, currency: me.currency, ...values }, T("Start watching"), async v => {
     await api("POST", "/api/watches", { ...v, trip_id: values.trip_id ?? null });
     toast(v.by_email && me.features.email_alerts ? T("Watching. Reminders will come to the app and your Gmail.") : T("Watching. Reminders will show in the app."));
     if (location.hash === "#/fares") render(); else location.hash = "#/fares"; });
 }
-
-const NS = "http://www.w3.org/2000/svg";
-function sv(tag, attrs, text) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text) e.textContent = text; return e; }
 
 function draw(box, w, pts, lo, hi, target, W) {
   const H = 190, L = 52, R = 10, TOP = 14, B = 26;
@@ -536,7 +401,6 @@ function chart(w) {
 }
 
 const SAY = { book: "Looks good to book", wait: "Worth waiting", either: "No rush either way" };
-const safe = u => /^https:\/\//.test(u || "") ? u : null;
 
 function fareCard(w) {
   const s = w.stats, l = w.latest, url = `/api/watches/${w.id}`, advice = h("div");
@@ -584,8 +448,6 @@ async function faresPage() {
     h("p", {}, T("Add a route and dates. You'll get an alert when the fare hits your target, drops to a new low or starts to climb.")))];
 }
 
-// ---------- assistant, alerts, settings ----------
-
 async function assistantPage() {
   const talk = h("ul", { class: "talk", "aria-live": "polite" }), box = h("textarea", { name: "text", rows: 2, required: true, "aria-label": T("Message"), placeholder: T("Ask about a trip or a fare") });
   const send = h("button", { class: "main" }, T("Send")), here = location.hash;
@@ -607,8 +469,6 @@ async function assistantPage() {
   talk, h("form", { class: "compose", onsubmit: async e => { e.preventDefault(); send.disabled = true;
     try { show(await api("POST", "/api/chat", { text: box.value })); box.value = ""; poll(); } catch (x) { toast(x.message); send.disabled = false; } } }, box, send)];
 }
-
-const linked = text => text.split(/(https:\/\/\S+)/).map((x, i) => i % 2 ? h("a", { href: x, target: "_blank", rel: "noopener noreferrer" }, x) : x);
 
 async function alertsPage() {
   const list = await api("GET", "/api/alerts");
@@ -634,7 +494,7 @@ function settingsPage() {
     ["drive", T("Import from Google Drive"), T("Reads your files, so you can import a plan. Changes nothing.")],
     ["gmail", T("Gmail booking emails"), T("Reads your mail, so you can import bookings. Changes nothing.")]];
   return [h("div", { class: "head" }, h("div", {}, h("h1", {}, T("Settings")), h("p", { class: "soft" }, me.demo ? T("Demo") : T("Signed in as {x}", { x: me.email }))),
-    act(T("Sign out"), async () => { await api("POST", "/auth/logout"); me = null; welcome(); })),
+    act(T("Sign out"), async () => { await api("POST", "/auth/logout"); setMe(null); shell.welcome(); })),
   h("div", { class: "stack" }, h("section", { class: "sheet setting-lang" }, h("div", {}, h("h2", {}, T("Language")), h("p", { class: "soft" }, T("Screens, alerts, emails and Claude's replies all use this language."))), langPicker()),
     h("section", { class: "sheet" }, h("h2", {}, "Google"), g.map(([k, name, what]) => h("div", { class: "setting" },
     h("div", {}, h("h3", {}, name), h("p", { class: "soft" }, what), k === "drive_save" && me.features[k] && driveState(),
@@ -647,15 +507,15 @@ function settingsPage() {
     h("p", { class: "small soft" }, T("Change the list with HK_SITES in the app's settings (Environment on Render)."))))];
 }
 
-// ---------- routing ----------
-
 let newest;  // the last alert this page knows about
+
 function badge() {
   const u = document.getElementById("unread"), n = me.newest;
   u.hidden = !me.unread; u.textContent = me.unread;
   if (newest !== undefined && n && n.id > newest && me.unread) toast(T("New alert: {x}", { x: n.title }));
   newest = n ? n.id : 0;
 }
+
 // An open page looks for new alerts every minute, and straight away when you come back to it.
 async function peek() {
   if (!me || document.hidden) return;
@@ -665,6 +525,7 @@ async function peek() {
   Object.assign(me, n); badge();
   if (fresh && location.hash === "#/alerts") render();
 }
+
 setInterval(peek, 60000);
 document.addEventListener("visibilitychange", peek);
 
@@ -676,11 +537,13 @@ function bar() {
   const top = "#/" + (location.hash.split("/")[1] || "trips").replace("import", "trips");
   for (const a of document.querySelectorAll("#bar nav a")) a.getAttribute("href") === top ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
 }
+
 let turn = 0, last = "";
-async function render() {
+
+async function openPage() {
   const mine = ++turn, here = location.hash, [, page, id, part] = here.split("/");
   try {
-    me = await api("GET", "/api/me");
+    setMe(await api("GET", "/api/me"));
     if (!me.lang) await api("PUT", "/api/language", { lang });  // first sign-in: keep what was picked on the way in
     useLang(me.lang || lang); bar();
     const pages = { trips: () => part === "spending" ? spendingPage(id) : id ? tripPage(id) : tripsPage(), import: () => importPage(id), fares: faresPage, assistant: assistantPage, alerts: alertsPage, settings: settingsPage };
@@ -690,14 +553,19 @@ async function render() {
     if (here !== last) { window.scrollTo(0, 0); view.focus({ preventScroll: true }); last = here; }
   } catch (e) { if (mine === turn && me) view.replaceChildren(h("p", { class: "sheet problem", role: "alert" }, e.message)); }
 }
+
 async function start() {
   const r = await fetch("/api/me").catch(() => null);
   if (!r || !r.ok) return welcome();
   if (location.search) history.replaceState(null, "", location.pathname + location.hash);
-  render();
+  openPage();
 }
+
+Object.assign(shell, { render: openPage, welcome });
+
 window.addEventListener("hashchange", () => {
   for (const d of document.querySelectorAll("dialog[open]")) d.close();  // going back leaves the form too
-  if (me) render(); });
+  if (me) openPage(); });
+
 useLang(lang);
 start();
