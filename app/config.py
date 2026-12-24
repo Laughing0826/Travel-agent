@@ -12,16 +12,22 @@ def _flag(name: str) -> bool:
     return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _secret(name: str) -> str:
+    """A key, or nothing. "later" also means nothing, for hosts whose set-up form won't take an empty box."""
+    value = os.getenv(name, "").strip()
+    return "" if value.lower() in {"later", "none"} else value
+
+
 # Render sets RENDER_EXTERNAL_URL to the address it gives the app.
 BASE_URL = (os.getenv("BASE_URL") or os.getenv("RENDER_EXTERNAL_URL") or "http://localhost:8000").rstrip("/")
 DATA_DIR = Path(os.getenv("DATA_DIR", "data"))
 SECRET_KEY = os.getenv("SECRET_KEY", "")
 ALLOWED_EMAILS = {e.strip().lower() for e in os.getenv("ALLOWED_EMAILS", "").split(",") if e.strip()}
 
-GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
-GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
-SERPAPI_KEY = os.getenv("SERPAPI_KEY", "").strip()
-ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
+GOOGLE_CLIENT_ID = _secret("GOOGLE_CLIENT_ID")
+GOOGLE_CLIENT_SECRET = _secret("GOOGLE_CLIENT_SECRET")
+SERPAPI_KEY = _secret("SERPAPI_KEY")
+ANTHROPIC_API_KEY = _secret("ANTHROPIC_API_KEY")
 
 MODEL = os.getenv("CLAUDE_MODEL", "claude-opus-5-6")
 CHAT_BUDGET_USD = os.getenv("CHAT_BUDGET_USD", "2.00")
