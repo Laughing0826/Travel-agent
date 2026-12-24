@@ -1,0 +1,16 @@
+{
+  "name": "Travel agent",
+  "short_name": "Travel agent",
+  "description": "Trips, fares from Hong Kong and spending in one place",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#edf2f3",
+  "theme_color": "#0a5c63",
+  "icons": [
+    { "src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/static/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

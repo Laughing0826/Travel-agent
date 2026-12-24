@@ -137,7 +137,8 @@ def _simulated(watch: dict, n: int) -> Quote:
     history = [((start + timedelta(days=d)).isoformat(timespec="seconds"), float(wave(d))) for d in range(45)]
     price = wave(45 + n)
     low, high = round(base * 0.93), round(base * 1.08)
-    return Quote(price=price, source="simulated", airline="Example Air", stops=seed % 2,
+    return Quote(price=price, source="simulated", airline="Example Air",
+                 stops=min(seed % 2, 2 if watch["max_stops"] is None else watch["max_stops"]),
                  duration_min=240 + seed % 500, departs=f"{watch['depart_date']} 09:15",
                  level="low" if price < low else "high" if price > high else "typical",
                  typical_low=low, typical_high=high, history=history)
