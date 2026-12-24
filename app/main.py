@@ -3,7 +3,6 @@ import asyncio
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
@@ -15,6 +14,7 @@ from . import agent, ai, calendar_file, config, db, drive_copy, flights, google,
 from .i18n import tr
 from .models import Draft, ExpenseIn, ItemIn, PersonIn, Strict, TripIn, WatchChange, WatchIn
 from .web import User, download
+from .routes import ROUTERS
 
 STATIC = Path(__file__).parent / "static"
 
@@ -143,16 +143,6 @@ async def me(user: User):
 def news(user_id: int) -> dict:
     return {"unread": db.one("SELECT COUNT(*) AS n FROM alerts WHERE user_id=? AND read=0", user_id)["n"],
             "newest": db.one("SELECT id, title FROM alerts WHERE user_id=? ORDER BY id DESC LIMIT 1", user_id)}
-
-
-class Language(Strict):
-    lang: Literal["en", "yue"]
-
-
-@app.put("/api/language")
-async def set_language(data: Language, user: User):
-    db.update("users", user["id"], lang=data.lang)
-    return {}
 
 
 @app.get("/api/alerts")
@@ -500,4 +490,6 @@ async def index():
     return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+for router in ROUTERS:
+    app.include_router(router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

@@ -1,6 +1,6 @@
 // What every screen uses: building elements, calling the server, forms and dates.
 // All text goes in through textContent, never as HTML: plans, emails and web offers are other people's words.
-import { lang, locale, T } from "./app.js";
+import { lang, locale, T } from "./language.js";
 
 export const route = w => T("{o} to {d}", { o: w.origin, d: w.destination });
 export const cap = x => (x[0].toUpperCase() + x.slice(1)).replace("_", " ");
