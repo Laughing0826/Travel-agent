@@ -116,6 +116,7 @@ When a change reaches `main` and passes its checks on GitHub, Render restarts th
 | Reminders in the app and by Gmail | `feature/reminders` | `routes/reminders.py`, `monitor.py` (when to send) | `reminders.js` | `test_reminders.py` |
 | Google sign-in and permissions, settings | `feature/google-account` | `google.py`, `routes/account.py` | `settings.js` | `test_account.py` |
 | AI fare monitor, Hong Kong sites | `feature/fare-monitor` | `monitor.py`, `flights.py`, `routes/fares.py`, `ai.py` (scan, advice) | `fares.js` | `test_fares.py` |
+| Trip plans, checks, checklist, calendar | `feature/trip-plans` | `trips.py`, `places.py`, `calendar_file.py`, `routes/trips.py` | `trips.js` | `test_trips.py` |
 
 To change a function, or add one:
 
