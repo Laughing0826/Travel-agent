@@ -1,0 +1,4 @@
+line-length = 120
+[lint]
+select = ["E9", "F", "B", "ASYNC", "PLE"]  # likely bugs, not style
+ignore = ["B008", "B905"]                  # FastAPI's File() defaults, and zip() of lists known to match

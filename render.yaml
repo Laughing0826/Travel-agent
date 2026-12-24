@@ -1,4 +1,4 @@
-# Hosting on Render: New > Blueprint, then choose this repository and branch.
+# Hosting on Render: New > Blueprint, then choose this repository and the main branch.
 # Values marked "sync: false" are secrets. Render asks for them; they never go in this file.
 services:
   - type: web
@@ -7,6 +7,7 @@ services:
     region: singapore # the closest to Hong Kong; can't be changed later
     plan: starter # the free plan can't keep data
     healthCheckPath: /healthz
+    autoDeployTrigger: checksPass # a new version goes live only after its checks pass on GitHub
     disk:
       name: data
       mountPath: /data

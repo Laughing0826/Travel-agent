@@ -1,21 +1,20 @@
-"""Web server: sign-in, JSON API and the background monitor."""
+"""Web server: security headers, errors, the pages and the background monitor."""
 import asyncio
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, Literal
-from urllib.parse import quote
+from typing import Literal
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import (agent, ai, calendar_file, config, db, drive_copy, flights, google, i18n, monitor, spending, trips,
-               workbook)
+from . import agent, ai, calendar_file, config, db, drive_copy, flights, google, monitor, spending, trips, workbook
 from .i18n import tr
 from .models import Draft, ExpenseIn, ItemIn, PersonIn, Strict, TripIn, WatchChange, WatchIn
+from .web import User, download
 
 STATIC = Path(__file__).parent / "static"
 
@@ -72,25 +71,10 @@ async def _service(_, e):
     return JSONResponse({"detail": str(e)}, 502)
 
 
-# ---------- sign-in ----------
-
 def account(email: str, name: str | None) -> int:
     db.run("INSERT INTO users(email,name) VALUES(?,?) ON CONFLICT(email) DO UPDATE SET name=excluded.name",
            email, name)
     return db.one("SELECT id FROM users WHERE email=?", email)["id"]
-
-
-async def signed_in(request: Request) -> dict:
-    uid = request.session.get("uid")
-    user = db.one("SELECT * FROM users WHERE id=?", uid) if uid else None
-    # Checked on every request, so taking an address off the list ends its access.
-    if not user or not (config.DEMO_MODE or user["email"] in config.ALLOWED_EMAILS):
-        raise HTTPException(401, tr("Sign in first."))
-    i18n.use(user["lang"])  # async, so this carries over to the endpoint
-    return user
-
-
-User = Annotated[dict, Depends(signed_in)]
 
 
 @app.get("/auth/login")
@@ -142,8 +126,6 @@ async def logout(request: Request):
     request.session.clear()
     return {}
 
-
-# ---------- overview ----------
 
 @app.get("/api/me")
 async def me(user: User):
@@ -197,8 +179,6 @@ async def read_alerts(user: User):
     db.run("UPDATE alerts SET read=1 WHERE user_id=?", user["id"])
     return {}
 
-
-# ---------- trips ----------
 
 @app.get("/api/trips")
 async def list_trips(user: User):
@@ -291,8 +271,6 @@ async def delete_todo(todo_id: int, user: User):
     return {}
 
 
-# ---------- what the trip cost ----------
-
 @app.get("/api/trips/{trip_id}/spending")
 async def trip_spending(trip_id: int, user: User):
     return spending.summary(user["id"], trip_id)
@@ -370,8 +348,7 @@ async def ics(trip_id: int, user: User):
 async def xlsx(trip_id: int, user: User):
     trip = trips.owned_trip(user["id"], trip_id)
     data = await asyncio.to_thread(workbook.build, workbook.tabs(user["id"], trip_id))
-    return Response(data, media_type=drive_copy.XLSX, headers={
-        "Content-Disposition": f"attachment; filename=\"trip-{trip_id}.xlsx\"; filename*=UTF-8''{quote(trip['title'], safe='')}.xlsx"})
+    return Response(data, media_type=drive_copy.XLSX, headers=download(trip, "xlsx"))
 
 
 @app.post("/api/drive/save")
@@ -379,8 +356,6 @@ async def save_to_drive(user: User):
     await drive_copy.save_all(user["id"], force=True)
     return drive_copy.status(user["id"])
 
-
-# ---------- importing a plan: read, show, then save ----------
 
 async def _read(name: str, data: bytes) -> dict:
     if len(data) > google.MAX_FILE:
@@ -440,8 +415,6 @@ async def save_import(data: SaveDraft, user: User):
     return {"trip_id": trip_id, "added": added, "skipped": skipped, "watches": len(data.draft.watches)}
 
 
-# ---------- fares ----------
-
 @app.get("/api/watches")
 async def list_watches(user: User):
     return monitor.list_watches(user["id"])
@@ -490,8 +463,6 @@ async def advice(watch_id: int, user: User):
     return (await ai.advise(monitor.facts(watch))).model_dump()
 
 
-# ---------- assistant ----------
-
 class Message(Strict):
     text: str = Field(min_length=1, max_length=8000)
 
@@ -519,11 +490,9 @@ async def disconnect_google(user: User):
     return {}
 
 
-# ---------- pages ----------
-
 @app.get("/healthz")
 async def healthz():
-    return {"ok": True}
+    return {"ok": bool(db.one("SELECT 1 AS up"))}  # fails, and so restarts the app, if the storage is gone
 
 
 @app.get("/")
