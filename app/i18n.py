@@ -95,6 +95,12 @@ YUE = {
     "Gmail reminders": "Gmail 提示", "saving to Google Drive": "儲存到 Google Drive", "Google Calendar": "Google 日曆",
     "importing from Google Drive": "由 Google Drive 匯入", "importing from Gmail": "由 Gmail 匯入",
     "This trip has no time zone, so times count as {zone} time. Add one under Edit trip.": "呢個旅程未有時區，所以時間會當係 {zone} 時間。請喺「編輯旅程」加返。",
+    # the map
+    "OpenStreetMap is busy. Try again in a few minutes.": "OpenStreetMap 而家好忙，請過幾分鐘再試。", "Couldn't reach OpenStreetMap. Try again.": "連唔到 OpenStreetMap，請再試。",
+    "That map file can't be read. Export it again from My Maps as KML or KMZ.": "讀唔到呢個地圖檔案。請喺「我的地圖」再匯出做 KML 或者 KMZ。",
+    "That file only links to the map. Export it from My Maps again with “Keep data up to date” switched off.": "呢個檔案只係連去地圖嘅連結。請喺「我的地圖」再匯出，唔好剔「保持資料最新」。",
+    "Google doesn't let apps read a My Maps map from Drive. In My Maps, open the map's menu, choose “Export to KML/KMZ”, and import that file.": "Google 唔俾程式直接由雲端硬碟讀「我的地圖」。請喺「我的地圖」打開個地圖嘅選單，揀「匯出為 KML/KMZ」，再匯入嗰個檔案。",
+    "There are no pins in that map.": "呢個地圖冇任何地點。", "Pin": "地點", "Time": "時間", "Latitude": "緯度", "Longitude": "經度",
     # plan checks
     ", ": "、",
     "“{b}” starts before “{a}” ends on {day}.": "{day} 撞時間：「{a}」未完，「{b}」就開始。",

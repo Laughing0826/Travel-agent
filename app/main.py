@@ -9,10 +9,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import ai, config, db, drive_copy, flights, google, monitor, trips
+from . import ai, config, db, drive_copy, flights, google, maps, monitor, trips
 from .routes import ROUTERS
 
 STATIC = Path(__file__).parent / "static"
+TILE_HOST = "/".join(config.TILE_URL.split("/")[:3]).replace("{s}", "*")  # map pictures, the only thing from elsewhere
 
 
 @asynccontextmanager
@@ -36,7 +37,7 @@ async def guard(request: Request, call_next):
         return JSONResponse({"detail": "Reload the page and try again."}, 403)
     response = await call_next(request)
     response.headers["Content-Security-Policy"] = (
-        "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; "
+        f"default-src 'self'; img-src 'self' data: {TILE_HOST}; object-src 'none'; base-uri 'none'; "
         "frame-ancestors 'none'; form-action 'self'")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -63,6 +64,7 @@ async def _bad_value(_, e):
 @app.exception_handler(ai.AIError)
 @app.exception_handler(google.GoogleError)
 @app.exception_handler(flights.FareError)
+@app.exception_handler(maps.MapError)
 async def _service(_, e):
     return JSONResponse({"detail": str(e)}, 502)
 

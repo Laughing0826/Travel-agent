@@ -45,6 +45,10 @@ HK_SITES = [s.strip().lower() for s in os.getenv("HK_SITES", (
 SCAN_HOURS = float(os.getenv("SCAN_HOURS", "48"))
 MONTHLY_SCAN_LIMIT = int(os.getenv("MONTHLY_SCAN_LIMIT", "40"))
 
+# The map. OpenStreetMap's own servers are free for light personal use; change these to use another provider.
+TILE_URL = os.getenv("TILE_URL") or "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+GEOCODE_URL = os.getenv("GEOCODE_URL") or "https://nominatim.openstreetmap.org/search"
+
 DEMO_MODE = _flag("DEMO_MODE")
 
 

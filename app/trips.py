@@ -92,7 +92,12 @@ def update_trip(user_id: int, trip_id: int, data: TripIn) -> None:
 
 def add_item(user_id: int, trip_id: int, data: ItemIn) -> int:
     owned_trip(user_id, trip_id)
-    return db.insert("items", trip_id=trip_id, **data.model_dump())
+    fields = data.model_dump()
+    lat, lon = fields.pop("lat", None), fields.pop("lon", None)
+    item_id = db.insert("items", trip_id=trip_id, **fields)
+    if lat is not None and lon is not None:
+        db.run("INSERT INTO pins VALUES(?,?,?,?)", item_id, lat, lon, (data.location or "").strip())
+    return item_id
 
 
 def update_item(user_id: int, item_id: int, data: ItemIn) -> None:

@@ -21,16 +21,20 @@ export async function tripsPage() {
 }
 
 export function tripTabs(id, on) {
-  return h("nav", { class: "tabs noprint", "aria-label": T("Trip") }, [["plan", "", T("Plan")], ["spending", "/spending", T("Spending")]].map(([k, path, name]) =>
+  return h("nav", { class: "tabs noprint", "aria-label": T("Trip") }, [["plan", "", T("Plan")], ["map", "/map", T("Map")], ["spending", "/spending", T("Spending")]].map(([k, path, name]) =>
     h("a", { href: `#/trips/${id}${path}`, "aria-current": k === on ? "page" : null }, name)));
+}
+
+export function itemForm(tripId, i, done) {
+  return form(i.id ? T("Edit plan item") : T("Add to the plan"), F.item, i, T("Save"), async v => {
+    await (i.id ? api("PUT", `/api/items/${i.id}`, v) : api("POST", `/api/trips/${tripId}/items`, { ...v, lat: i.lat ?? null, lon: i.lon ?? null })); done(); },
+    i.id && (d => act(T("Delete"), () => { d.close(); confirmBox(T("Delete “{x}”?", { x: i.title }), T("Delete"), async () => { await api("DELETE", `/api/items/${i.id}`); done(); }); }, { class: "quiet bad" })));
 }
 
 export async function tripPage(id) {
   const [t, watches] = await Promise.all([api("GET", `/api/trips/${id}`), api("GET", "/api/watches")]);
   const base = `/api/trips/${id}`;
-  const editItem = i => form(i.id ? T("Edit plan item") : T("Add to the plan"), F.item, i, T("Save"), async v => {
-    await (i.id ? api("PUT", `/api/items/${i.id}`, v) : api("POST", `${base}/items`, v)); render(); },
-    i.id && (d => act(T("Delete"), () => { d.close(); confirmBox(T("Delete “{x}”?", { x: i.title }), T("Delete"), async () => { await api("DELETE", `/api/items/${i.id}`); render(); }); }, { class: "quiet bad" })));
+  const editItem = i => itemForm(id, i, render);
   const days = new Map();
   for (const i of t.items) days.set(i.day, [...(days.get(i.day) || []), i]);
   const n = d => t.start_date && d ? Math.round((new Date(d) - new Date(t.start_date)) / 864e5) + 1 : 0;

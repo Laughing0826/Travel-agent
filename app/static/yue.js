@@ -61,8 +61,8 @@ export default {
   "Search Drive by file name": "用檔案名搜尋雲端硬碟", "Search by file name": "輸入檔案名", "Find files": "搵檔案", "Find booking emails": "搵訂單電郵", "Read": "讀取", "Nothing found.": "搵唔到。", "Looking…": "搵緊…",
   "Needs a Google sign-in.": "要用 Google 帳戶登入先用到。", "Connect": "連接", "Plan document": "行程文件", "Plan text": "行程文字", "Paste an itinerary, a quote or a booking email": "貼上行程、報價或者訂單電郵",
   "Claude reads the document and shows you the result. Nothing is saved until you say so.": "Claude 會讀文件，再俾你睇結果。你確認咗先會儲存。",
-  "Add ANTHROPIC_API_KEY to the app's settings (Environment on Render) to read documents.": "請喺程式設定（Render 嘅 Environment）加入 ANTHROPIC_API_KEY，先可以讀取文件。",
-  "A file or screenshot": "檔案或者截圖", "PDF up to 80 MB. Word, Excel, text or an image up to 20 MB.": "PDF 最大 80 MB；Word、Excel、文字檔或者圖片最大 20 MB。", "Read file": "讀取檔案", "Choose a file first.": "請先揀檔案。",
+  "Add ANTHROPIC_API_KEY to the app's settings (Environment on Render) to read documents. My Maps files work without it.": "請喺程式設定（Render 嘅 Environment）加入 ANTHROPIC_API_KEY，先可以讀取文件。「我的地圖」檔案唔使都得。",
+  "A file or screenshot": "檔案或者截圖", "PDF up to 80 MB. Word, Excel, text or an image up to 20 MB. Or a KML or KMZ file from Google My Maps, which keeps its pins.": "PDF 最大 80 MB；Word、Excel、文字檔或者圖片最大 20 MB。亦可以用 Google「我的地圖」嘅 KML 或者 KMZ 檔案，圖釘會一齊保留。", "Read file": "讀取檔案", "Choose a file first.": "請先揀檔案。",
   "Choose file": "揀檔案", "No file chosen": "未揀檔案", "Pasted text": "貼上文字", "Read text": "讀取文字", "Google Drive": "Google 雲端硬碟", "Lets the app read your Drive files, so you can pick a plan from it.": "容許應用程式讀取你嘅雲端硬碟檔案，等你揀行程。",
   "Booking emails in Gmail": "Gmail 入面嘅訂單電郵", "Lets the app read your Gmail, to list likely booking emails for you to pick from.": "容許應用程式讀取你嘅 Gmail，列出可能係訂單嘅電郵俾你揀。",
   // fares
@@ -91,6 +91,14 @@ export default {
   "Add ANTHROPIC_API_KEY to the app's settings (Environment on Render) to use the assistant.": "請喺程式設定（Render 嘅 Environment）加入 ANTHROPIC_API_KEY，先可以用助手。",
   "It can read and change your trips and fare watches. It can't book, pay, delete or email. For example:": "佢可以睇同改你嘅旅程同機票監察，但唔可以訂票、付款、刪除或者寄電郵。例如：",
   "Which nights in my next trip have no hotel?": "我下個旅程邊幾晚未有酒店？", "Watch Hong Kong to Osaka for Easter, direct only, alert me under HK$2,500": "幫我留意復活節香港去大阪嘅直航機票，低過 HK$2,500 就通知我", "Is now a good time to buy my Tokyo flight?": "幫我睇下去東京嘅機票而家抵唔抵買",
+  // map
+  "Map": "地圖", "Legend": "圖例", "Full screen": "全螢幕", "All days": "全部日子", "Find a place": "搵地點", "Search": "搜尋", "No pins yet.": "未有地點。",
+  "Not on the map ({n})": "未放上地圖（{n}）", "These have no place the app could find. Put the pin in yourself, or edit the item and give the place's full name.": "呢啲項目搵唔到地點。你可以自己喺地圖放圖釘，或者編輯項目，寫低地點全名。",
+  "Place on map": "放上地圖", "Place {x} on the map": "將 {x} 放上地圖", "Directions": "路線", "Directions for the day": "當日路線", "Directions for the first {n} stops": "頭 {n} 個地點嘅路線",
+  "Close": "關閉", "{x} at {code}": "{x}（{code}）", "Coordinates": "座標", "Move pin": "移動圖釘", "Tap where “{x}” should be.": "請撳「{x}」嘅位置。", "Tap the map where the new pin should go.": "請喺地圖撳新圖釘嘅位置。", "Pin saved.": "圖釘已儲存。",
+  "Finding 1 more place…": "仲有 1 個地點搵緊…", "Finding {n} more places…": "仲有 {n} 個地點搵緊…", "Try again": "再試", "Zoom in": "放大", "Zoom out": "縮小", "Add a pin": "加圖釘",
+  "Google My Maps": "Google 我的地圖", "Move a map either way. In My Maps, choose Import to open the file from here, or Export to KML/KMZ in the map's menu to make one for this app.": "地圖可以雙向搬。喺「我的地圖」揀「匯入」就可以打開呢度下載嘅檔案；喺地圖選單揀「匯出為 KML/KMZ」，就可以將地圖匯入呢個程式。",
+  "Download for My Maps": "下載去我的地圖", "Import from My Maps": "由我的地圖匯入", "Time": "時間",
   // alerts, settings
   "emailed": "已寄電郵", "email not sent yet, trying again": "電郵未寄到，會再試", "New alert: {x}": "新提示：{x}", "Open the fare": "睇機票", "Open the trip": "睇旅程", "No alerts yet. Fare drops, Hong Kong offers and trip reminders show up here.": "未有提示。機票減價、香港優惠同出發提醒都會喺呢度出現。",
   "Demo": "示範", "Signed in as {x}": "登入帳戶：{x}", "Sign out": "登出", "Language": "語言", "Screens, alerts, emails and Claude's replies all use this language.": "畫面、提示、電郵同 Claude 嘅回覆都會用呢個語言。",

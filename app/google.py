@@ -303,6 +303,9 @@ async def drive_download(user_id: int, file_id: str) -> tuple[str, bytes]:
                         params={"fields": "name,mimeType,size"})).json()
     if int(meta.get("size", 0)) > MAX_FILE:
         raise GoogleError(tr("“{name}” is over 80 MB. Compress it, or upload only the itinerary pages.", name=meta["name"]))
+    if meta["mimeType"] == "application/vnd.google-apps.map":
+        raise GoogleError(tr("Google doesn't let apps read a My Maps map from Drive. In My Maps, open the map's menu, "
+                             "choose “Export to KML/KMZ”, and import that file."))
     export = EXPORTS.get(meta["mimeType"])
     if export:
         r = await _call(user_id, "drive", "GET", f"{DRIVE}/{file_id}/export", params={"mimeType": export[0]})

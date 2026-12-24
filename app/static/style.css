@@ -171,8 +171,43 @@ summary { cursor: pointer; font-weight: 600; padding: .3rem 0; }
 .welcome { max-width: 34rem; margin: 12vh auto 0; display: grid; gap: 1.5rem; }
 .welcome .route .stop { grid-template-columns: 1fr; }
 #toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--ink); color: var(--sheet);
-  border-radius: 6px; padding: .7rem 1.1rem; width: max-content; max-width: calc(100vw - 2rem); opacity: 0; pointer-events: none; }
+  border-radius: 6px; padding: .7rem 1.1rem; width: max-content; max-width: calc(100vw - 2rem); opacity: 0; pointer-events: none; z-index: 10; }
 #toast.on { opacity: 1; }
+
+.finder { display: grid; grid-template-columns: minmax(0, 1fr) 12rem; gap: .5rem; }
+.finder form { flex-wrap: nowrap; }
+.found { grid-column: 1 / -1; background: var(--sheet); border-radius: 10px; padding: .25rem 1rem; }
+.found li + li { border-top: 1px solid var(--rule); }
+.found li { padding: .5rem 0; }
+.found button { display: grid; width: 100%; border: 0; padding: .25rem 0; text-align: left; white-space: normal; overflow-wrap: anywhere; font-weight: 400; }
+.map { position: relative; height: min(70dvh, 44rem); min-height: 22rem; border-radius: 10px; overflow: hidden; background: #dfe6e7; }
+.map.full { position: fixed; inset: 0; z-index: 5; height: auto; border-radius: 0; }
+body:has(.map.full) { overflow: hidden; }
+.canvas { position: absolute; inset: 0; isolation: isolate; font: inherit; background: #dfe6e7; }
+.canvas.aiming, .canvas.aiming .pin { cursor: crosshair; }
+.pin { display: grid; place-items: center; filter: drop-shadow(0 1px 2px #0008); }
+.pin b { position: absolute; top: -2px; right: -2px; min-width: 1.2rem; height: 1.2rem; border-radius: .6rem; background: #fff; color: #10292e;
+  font-size: .75rem; line-height: 1.2rem; text-align: center; }
+.over { position: absolute; top: max(.75rem, env(safe-area-inset-top)); right: .75rem; display: flex; gap: .5rem; }
+.over button, .aim button { background: var(--sheet); border-color: transparent; box-shadow: 0 1px 4px #0006; }
+.over button[aria-pressed=true] { background: var(--deep); color: var(--on-deep); }
+.legend, .place, .aim { position: absolute; background: var(--sheet); border-radius: 10px; box-shadow: 0 2px 10px #0006; }
+.legend { top: calc(max(.75rem, env(safe-area-inset-top)) + 3.25rem); right: .75rem; padding: .5rem 1rem; max-height: calc(100% - 5rem); overflow: auto; }
+.legend .check { min-height: 2.75rem; }
+.legend .check span:last-child { margin-left: auto; padding-left: 1rem; }
+.legend svg { width: 26px; height: 26px; }
+.aim { top: max(.75rem, env(safe-area-inset-top)); left: .75rem; right: .75rem; z-index: 2; padding: .6rem .6rem .6rem 1rem; display: flex; gap: 1rem;
+  justify-content: space-between; align-items: center; font-weight: 600; }
+.place { left: .75rem; bottom: .75rem; z-index: 1; width: min(24rem, calc(100% - 1.5rem)); max-height: min(65%, 30rem); overflow: auto; padding: 1rem 1.25rem 1.25rem; }
+.place:focus { outline: none; box-shadow: 0 2px 10px #0006; }
+.place h2 { display: flex; gap: .6rem; align-items: center; padding-right: 2.5rem; overflow-wrap: anywhere; }
+.place h2 svg { flex: none; }
+.place .close { position: sticky; float: right; top: 0; margin: -.4rem -.6rem 0 0; min-width: 2.75rem; text-decoration: none; background: var(--sheet); }
+.place article + article { border-top: 1px solid var(--rule); margin-top: 1.25rem; padding-top: 1.25rem; }
+.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .4rem 1rem; }
+.facts dt { color: var(--soft); }
+.facts dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.map .canvas .leaflet-bar a { width: 2.75rem; height: 2.75rem; line-height: 2.75rem; }
 
 @media (max-width: 52rem) {
   .two { grid-template-columns: minmax(0, 1fr); }
@@ -180,6 +215,8 @@ summary { cursor: pointer; font-weight: 600; padding: .3rem 0; }
   #lang { padding-top: .5rem; }
   .stop time { grid-column: 1 / -1; }
   .trips a { grid-template-columns: 1fr; }
+  .finder { grid-template-columns: minmax(0, 1fr); }
+  .place { left: 0; right: 0; bottom: 0; width: auto; border-radius: 12px 12px 0 0; padding-bottom: max(1.25rem, env(safe-area-inset-bottom)); }
   #bar { gap: 0; } .brand { padding-bottom: 0; } #bar nav { width: 100%; order: 3; } #bar nav a { padding: .6rem .55rem; }
   #bar nav a:first-child { padding-left: 0; }
 }

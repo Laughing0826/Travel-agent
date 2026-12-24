@@ -38,13 +38,13 @@ export function importPage(tripId) {
       : [h("p", { class: "soft" }, hint), me.demo ? h("p", { class: "small soft" }, T("Needs a Google sign-in.")) : h("div", {}, h("a", { class: "button", href: `/auth/connect/${kind}` }, T("Connect")))]);
   };
   const picked = h("span", { class: "soft" }, T("No file chosen"));
-  const file = h("input", { class: "vh", onchange: () => picked.textContent = file.files[0]?.name || T("No file chosen"), type: "file", accept: ".pdf,.docx,.xlsx,.txt,.md,.csv,.ics,.html,.eml,image/*", "aria-label": T("Plan document") });
+  const file = h("input", { class: "vh", onchange: () => picked.textContent = file.files[0]?.name || T("No file chosen"), type: "file", "aria-label": T("Plan document") });  // no `accept`: iPhones would grey out My Maps files
   const text = h("textarea", { rows: 6, "aria-label": T("Plan text"), placeholder: T("Paste an itinerary, a quote or a booking email") });
   return [h("div", { class: "head" }, h("div", {}, h("h1", {}, into ? T("Import into this trip") : T("Import a plan")),
     h("p", { class: "soft" }, T("Claude reads the document and shows you the result. Nothing is saved until you say so.")))),
-  !me.ai && h("p", { class: "sheet note warning" }, T("Add ANTHROPIC_API_KEY to the app's settings (Environment on Render) to read documents.")),
+  !me.ai && h("p", { class: "sheet note warning" }, T("Add ANTHROPIC_API_KEY to the app's settings (Environment on Render) to read documents. My Maps files work without it.")),
   h("div", { class: "stack" }, out, h("section", { class: "sheet stack" }, h("h2", {}, T("A file or screenshot")), h("div", { class: "row" }, h("label", { class: "button" }, T("Choose file"), file), picked),
-    h("p", { class: "small soft" }, T("PDF up to 80 MB. Word, Excel, text or an image up to 20 MB.")),
+    h("p", { class: "small soft" }, T("PDF up to 80 MB. Word, Excel, text or an image up to 20 MB. Or a KML or KMZ file from Google My Maps, which keeps its pins.")),
     h("div", {}, act(T("Read file"), () => { if (!file.files[0]) throw new Error(T("Choose a file first.")); const f = new FormData(); f.append("file", file.files[0]);
       return read(() => api("POST", "/api/import/file", f))(); }, { class: "main" }))),
     h("section", { class: "sheet stack" }, h("h2", {}, T("Pasted text")), text, h("div", {}, act(T("Read text"), read(() => api("POST", "/api/import/text", { text: text.value }))))),

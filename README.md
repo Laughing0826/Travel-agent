@@ -8,6 +8,7 @@ A personal travel agent that you sign in to with Google. It keeps the plan for e
 
 - **Trips.** Import a plan from a PDF, Word or Excel file, screenshot, pasted text, Google Drive or a booking email. You check the result before it's saved.
 - **Plan checks.** Points out time clashes, nights without a hotel, empty days, unbooked items and overspending.
+- **Trip map.** Every place in the plan as a pin, with an icon and colour for flights, hotels, transport, sights and food. Tap a pin for the date, time, type and details, or for directions in Google Maps. Show one day with its route, hide types from the legend, search for a place and add it to the plan, or tap the map to put a pin where you want it. Maps can be moved to and from Google My Maps as a file.
 - **Live fares.** Looks up fares in the Hong Kong edition of Google Flights, in HKD, every 12 hours.
 - **Hong Kong sites.** Claude searches airline, agency and deal sites such as Cathay Pacific, HK Express, Trip.com HK, Wing On Travel and hutchgo every 48 hours.
 - **Alerts.** Fare hits your target, new low, below the usual range, rising fast, or cheaper than you paid. Also reminders 14 and 3 days before a trip. They always show in the app. For each fare you choose whether they also come by Gmail, once you turn on Gmail reminders in Settings. If an email fails, the app keeps trying for a day.
@@ -91,6 +92,8 @@ When a change reaches `main` and passes its checks on GitHub, Render restarts th
 - The Drive copy goes one way. The app replaces the sheet when the trip changes, so make changes in the app. Chats, alerts and settings aren't copied.
 - Deleting an expense also moves its photo to the Drive bin. Deleting a whole trip leaves its Drive folder alone.
 - PDFs can be up to 80 MB, other files up to 20 MB. From a PDF over 20 MB only the text is read, not the pictures.
+- The map finds places from their names, one a second, the first time you open it. The full name works best, in English or the local language. If a pin is wrong, open it and press **Move pin**. Anything it can't find is listed under the map for you to place.
+- From Google My Maps, only pins come across, not lines, shapes or photos. Google gives apps no direct way in, so it works with a file: in My Maps, open the map's menu and choose **Export to KML/KMZ**. If offered, leave out the "keep data up to date" option, because that file holds only a link.
 - Type a city such as Tokyo or 大阪 for a time zone or airport. For less common places, use an airport code.
 - Expenses in another currency use the exchange rate you type in; the app remembers the last one for that trip. Planned costs in other currencies aren't converted.
 - Travellers you add for splitting costs are just names. They don't get an account or see the trip.
@@ -101,7 +104,18 @@ When a change reaches `main` and passes its checks on GitHub, Render restarts th
 - Receipt photos are shrunk in your browser, which also removes hidden location details, and are kept in the same SQLite file. Only you can open them.
 - Documents you import, receipt photos, fare details, and what you tell the assistant are sent to Anthropic. The assistant runs on Claude Managed Agents, a beta service that keeps the chat until you press Delete chat.
 - Routes and dates are sent to SerpApi.
+- When you open a trip's map, its place names are sent to OpenStreetMap to find them, without your name or your account. Items with no place send their title, if they're a hotel or an activity. With Claude switched on, the names it can't find go to Anthropic too. Your browser loads the map pictures straight from OpenStreetMap.
 - If you turn on saving to Drive, trips, expenses and receipt photos are copied to the Drive of the account you sign in with. Anyone you share that folder with can see them.
+
+## Map service rules
+
+The map uses OpenStreetMap's free public servers, which are run on donations. Read their [place search policy](https://operations.osmfoundation.org/policies/nominatim/) and [map picture policy](https://operations.osmfoundation.org/policies/tiles/) before you change how the map works. The app is built to stay within them for one household:
+
+- At most one place search a second for the whole app, never while you type, and every answer is kept so it isn't asked again.
+- The app names itself in each search, and the credit to OpenStreetMap stays on the map.
+- No bulk searches, and no downloading maps for offline use.
+
+If many people will use your copy, set `GEOCODE_URL` and `TILE_URL` to a provider made for that.
 
 ## Development
 
@@ -117,6 +131,7 @@ When a change reaches `main` and passes its checks on GitHub, Render restarts th
 | Google sign-in and permissions, settings | `feature/google-account` | `google.py`, `routes/account.py` | `settings.js` | `test_account.py` |
 | AI fare monitor, Hong Kong sites | `feature/fare-monitor` | `monitor.py`, `flights.py`, `routes/fares.py`, `ai.py` (scan, advice) | `fares.js` | `test_fares.py` |
 | Trip plans, checks, checklist, calendar | `feature/trip-plans` | `trips.py`, `places.py`, `calendar_file.py`, `routes/trips.py` | `trips.js` | `test_trips.py` |
+| Trip map, Google My Maps files | `feature/trip-map` | `maps.py`, `routes/maps.py`, `ai.py` (place names) | `map.js`, `leaflet/` | `test_maps.py` |
 | Importing a plan | `feature/plan-import` | `routes/importing.py`, `ai.py` (reading plans) | `importing.js` | `test_importing.py` |
 | Trip spending and receipt photos | `feature/spending` | `spending.py`, `routes/spending.py`, `ai.py` (reading receipts) | `spending.js` | `test_spending.py` |
 | Assistant | `feature/assistant` | `agent.py`, `routes/assistant.py` | `assistant.js` | `test_assistant.py` |
