@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS items(
   kind TEXT NOT NULL, title TEXT NOT NULL, day TEXT, start_time TEXT, end_day TEXT, end_time TEXT,
   tz TEXT, end_tz TEXT, location TEXT, details TEXT, cost REAL, currency TEXT,
   confirmation TEXT, booked INTEGER NOT NULL DEFAULT 0, calendar_event_id TEXT);
+CREATE TABLE IF NOT EXISTS ended_sessions(id TEXT PRIMARY KEY, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS people(
   id INTEGER PRIMARY KEY, trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
   name TEXT NOT NULL, is_me INTEGER NOT NULL DEFAULT 0);
