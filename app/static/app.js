@@ -1,8 +1,9 @@
 // Starts the app: the sign-in page, the top bar and which page to show.
 import { commas, lang, sentences, T, useLang } from "./language.js";
-import { act, api, cap, cash, confirmBox, F, form, h, linked, me, money, nice, render, route, safe, setMe, shell,
-  span, sv, toast, view, when } from "./core.js";
+import { act, api, cap, cash, confirmBox, F, form, h, me, money, nice, render, route, safe, setMe, shell, span,
+  sv, toast, view, when } from "./core.js";
 import { langPicker } from "./language-picker.js";
+import { alertsPage, badge, peek } from "./reminders.js";
 
 function welcome() {
   document.getElementById("bar").hidden = true;
@@ -446,16 +447,6 @@ async function assistantPage() {
     try { show(await api("POST", "/api/chat", { text: box.value })); box.value = ""; poll(); } catch (x) { toast(x.message); send.disabled = false; } } }, box, send)];
 }
 
-async function alertsPage() {
-  const list = await api("GET", "/api/alerts");
-  if (list.some(a => !a.read)) api("POST", "/api/alerts/read").then(() => { me.unread = 0; badge(); });
-  return [h("div", { class: "head" }, h("h1", {}, T("Alerts"))), list.length ? h("ul", { class: "sheet alerts" }, list.map(a =>
-    h("li", { class: a.read ? "" : "new" }, h("h2", {}, a.title), h("p", {}, linked(a.body)),
-      (a.watch_id || a.trip_id) && h("p", {}, h("a", { href: a.watch_id ? "#/fares" : `#/trips/${a.trip_id}` }, a.watch_id ? T("Open the fare") : T("Open the trip"))),
-      h("p", { class: "small soft" }, commas([when(a.created_at), a.emailed === 1 && T("emailed"), a.emailed === -1 && T("email not sent yet, trying again")])))))
-    : h("p", { class: "sheet" }, T("No alerts yet. Fare drops, Hong Kong offers and trip reminders show up here."))];
-}
-
 function driveState() {
   const d = me.drive;
   return h("div", { class: "row small" }, d.error ? h("p", { class: "problem" }, d.error) : h("p", {}, d.saved ? T("Last saved {x}.", { x: when(d.saved) }) : T("Saves within a minute of a change.")),
@@ -481,25 +472,6 @@ function settingsPage() {
     h("dt", {}, T("Live fare lookups")), h("dd", {}, T("{a} of {b}", { a: me.lookups[0], b: me.lookups[1] })), h("dt", {}, T("Hong Kong site scans")), h("dd", {}, T("{a} of {b}", { a: me.scans[0], b: me.scans[1] })))),
   h("section", { class: "sheet stack" }, h("h2", {}, T("Hong Kong sites it scans")), h("p", {}, me.sites.join(", ")),
     h("p", { class: "small soft" }, T("Change the list with HK_SITES in the app's settings (Environment on Render)."))))];
-}
-
-let newest;  // the last alert this page knows about
-
-function badge() {
-  const u = document.getElementById("unread"), n = me.newest;
-  u.hidden = !me.unread; u.textContent = me.unread;
-  if (newest !== undefined && n && n.id > newest && me.unread) toast(T("New alert: {x}", { x: n.title }));
-  newest = n ? n.id : 0;
-}
-
-// An open page looks for new alerts every minute, and straight away when you come back to it.
-async function peek() {
-  if (!me || document.hidden) return;
-  const r = await fetch("/api/alerts/news").catch(() => null), n = r && r.ok && await r.json().catch(() => null);
-  if (!n || !me) return;
-  const fresh = n.newest && n.newest.id > newest;
-  Object.assign(me, n); badge();
-  if (fresh && location.hash === "#/alerts") render();
 }
 
 setInterval(peek, 60000);
