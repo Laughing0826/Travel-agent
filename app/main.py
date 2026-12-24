@@ -5,12 +5,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import ai, config, db, drive_copy, flights, google, monitor, trips, workbook
-from .web import User, download
+from . import ai, config, db, drive_copy, flights, google, monitor, trips
 from .routes import ROUTERS
 
 STATIC = Path(__file__).parent / "static"
@@ -66,19 +65,6 @@ async def _bad_value(_, e):
 @app.exception_handler(flights.FareError)
 async def _service(_, e):
     return JSONResponse({"detail": str(e)}, 502)
-
-
-@app.get("/api/trips/{trip_id}/trip.xlsx")
-async def xlsx(trip_id: int, user: User):
-    trip = trips.owned_trip(user["id"], trip_id)
-    data = await asyncio.to_thread(workbook.build, workbook.tabs(user["id"], trip_id))
-    return Response(data, media_type=drive_copy.XLSX, headers=download(trip, "xlsx"))
-
-
-@app.post("/api/drive/save")
-async def save_to_drive(user: User):
-    await drive_copy.save_all(user["id"], force=True)
-    return drive_copy.status(user["id"])
 
 
 @app.get("/healthz")

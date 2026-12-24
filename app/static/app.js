@@ -1,6 +1,6 @@
 // Starts the app: the sign-in page, the top bar and which page to show.
 import { lang, T, useLang } from "./language.js";
-import { act, api, h, me, render, safe, setMe, shell, view, when } from "./core.js";
+import { api, h, me, setMe, shell, view } from "./core.js";
 import { langPicker } from "./language-picker.js";
 import { assistantPage } from "./assistant.js";
 import { faresPage } from "./fares.js";
@@ -25,13 +25,6 @@ function welcome() {
       h("div", { class: "stop booked" }, h("p", {}, T("Watch fares from Hong Kong, day and night"))),
       h("div", { class: "stop" }, h("p", {}, T("Hear about it when the price is right"))))),
     h("div", {}, h("a", { class: "button main", href: "/auth/login" }, T("Sign in with Google")))));
-}
-
-export function driveState() {
-  const d = me.drive;
-  return h("div", { class: "row small" }, d.error ? h("p", { class: "problem" }, d.error) : h("p", {}, d.saved ? T("Last saved {x}.", { x: when(d.saved) }) : T("Saves within a minute of a change.")),
-    safe(d.url) && h("a", { href: d.url, target: "_blank", rel: "noopener noreferrer" }, T("Open the folder")),
-    act(T("Save now"), async () => { await api("POST", "/api/drive/save"); render(); }, { class: "quiet", busy: T("Saving…") }));
 }
 
 setInterval(peek, 60000);

@@ -120,6 +120,7 @@ When a change reaches `main` and passes its checks on GitHub, Render restarts th
 | Importing a plan | `feature/plan-import` | `routes/importing.py`, `ai.py` (reading plans) | `importing.js` | `test_importing.py` |
 | Trip spending and receipt photos | `feature/spending` | `spending.py`, `routes/spending.py`, `ai.py` (reading receipts) | `spending.js` | `test_spending.py` |
 | Assistant | `feature/assistant` | `agent.py`, `routes/assistant.py` | `assistant.js` | `test_assistant.py` |
+| Copy in Google Drive, Excel download | `feature/drive-copy` | `drive_copy.py`, `workbook.py`, `routes/drive.py` | `drive.js` | `test_drive.py` |
 
 To change a function, or add one:
 

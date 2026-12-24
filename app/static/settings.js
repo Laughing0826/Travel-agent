@@ -2,7 +2,8 @@
 import { T } from "./language.js";
 import { act, api, h, me, setMe, shell, toast } from "./core.js";
 import { langPicker } from "./language-picker.js";
-import { driveState, start } from "./app.js";
+import { start } from "./app.js";
+import { driveState } from "./drive.js";
 
 export function settingsPage() {
   const g = [["drive_save", T("Save to Google Drive"), T("Keeps a copy of your trips, spending and receipt photos in your Drive, updated within a minute. The app can only see files it made.")],
