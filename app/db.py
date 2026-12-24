@@ -116,6 +116,8 @@ def init() -> None:
         if "find_places" not in {r["name"] for r in c.execute("PRAGMA table_info(users)")}:
             # Off until someone turns it on: OpenStreetMap wants its free search used by choice, knowing its rules.
             c.execute("ALTER TABLE users ADD COLUMN find_places INTEGER NOT NULL DEFAULT 0")
+        if "my_map" not in {r["name"] for r in c.execute("PRAGMA table_info(trips)")}:  # the id of a Google My Maps map
+            c.execute("ALTER TABLE trips ADD COLUMN my_map TEXT")
 
 
 def rows(sql: str, *args) -> list[dict]:

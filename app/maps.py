@@ -233,6 +233,16 @@ async def find_next(user_id: int, trip_id: int) -> dict:
     return of_trip(user_id, trip_id)
 
 
+def set_my_map(user_id: int, trip_id: int, link: str) -> str | None:
+    """Show someone's own Google My Maps map with the trip, from its link or the code Google gives to embed it."""
+    trips.owned_trip(user_id, trip_id)
+    found = re.search(r"//(?:www\.)?google\.[a-z.]{2,6}/maps/d/[^\s\"'<>]*?[?&](?:amp;)?mid=([\w.-]{10,100})", link)
+    if link.strip() and not found:
+        raise ValueError(tr("That isn't a Google My Maps link. It should contain google.com/maps/d/ and mid=."))
+    db.update("trips", trip_id, my_map=found[1] if found else None)
+    return found[1] if found else None
+
+
 def set_pin(user_id: int, item_id: int, lat: float, lon: float) -> None:
     item = trips.owned_item(user_id, item_id)
     db.run("INSERT OR REPLACE INTO pins VALUES(?,?,?,?)", item_id, lat, lon, (item["location"] or "").strip())

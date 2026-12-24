@@ -101,7 +101,10 @@ export default {
   "Place on map": "放上地圖", "Place {x} on the map": "將 {x} 放上地圖", "Directions": "路線", "Directions for the day": "當日路線", "Directions for the first {n} stops": "頭 {n} 個地點嘅路線",
   "Close": "關閉", "{x} at {code}": "{x}（{code}）", "Coordinates": "座標", "Move pin": "移動圖釘", "Tap where “{x}” should be.": "請撳「{x}」嘅位置。", "Tap the map where the new pin should go.": "請喺地圖撳新圖釘嘅位置。", "Pin saved.": "圖釘已儲存。",
   "Finding 1 more place…": "仲有 1 個地點搵緊…", "Finding {n} more places…": "仲有 {n} 個地點搵緊…", "Try again": "再試", "Zoom in": "放大", "Zoom out": "縮小", "Add a pin": "加圖釘",
-  "Google My Maps": "Google 我的地圖", "Move a map either way. In My Maps, choose Import to open the file from here, or Export to KML/KMZ in the map's menu to make one for this app.": "地圖可以雙向搬。喺「我的地圖」揀「匯入」就可以打開呢度下載嘅檔案；喺地圖選單揀「匯出為 KML/KMZ」，就可以將地圖匯入呢個程式。",
+  "Google My Maps": "Google 我的地圖", "Move the map with two fingers, or open it full screen.": "用兩隻手指移動地圖，或者開全螢幕。", "Your Google map": "你嘅 Google 地圖", "Open in Google My Maps": "喺 Google 我的地圖打開", "Blank? In My Maps, share the map so that anyone with the link can view it.": "見唔到地圖？請喺「我的地圖」將地圖分享俾「知道連結嘅任何人」檢視。",
+  "Link to your Google map": "你嘅 Google 地圖連結", "Your Google map is shown with this trip.": "呢個旅程會顯示你嘅 Google 地圖。", "Stop showing it": "唔再顯示", "Show my map": "顯示我嘅地圖",
+  "Show your own Google map here. In My Maps, share the map so that anyone with the link can view it, then copy the link and paste it below.": "可以喺度顯示你自己嘅 Google 地圖。喺「我的地圖」將地圖分享俾「知道連結嘅任何人」檢視，然後複製連結，貼喺下面。",
+  "Or move the pins as a file. In My Maps, choose Import to open the file from here, or Export to KML/KMZ in the map's menu to make one for this app.": "亦可以用檔案搬圖釘。喺「我的地圖」揀「匯入」就可以打開呢度下載嘅檔案；喺地圖選單揀「匯出為 KML/KMZ」，就可以將地圖匯入呢個程式。",
   "Download for My Maps": "下載去我的地圖", "Import from My Maps": "由我的地圖匯入", "Time": "時間",
   // alerts, settings
   "emailed": "已寄電郵", "email not sent yet, trying again": "電郵未寄到，會再試", "New alert: {x}": "新提示：{x}", "Open the fare": "睇機票", "Open the trip": "睇旅程", "No alerts yet. Fare drops, Hong Kong offers and trip reminders show up here.": "未有提示。機票減價、香港優惠同出發提醒都會喺呢度出現。",

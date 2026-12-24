@@ -96,6 +96,7 @@ YUE = {
     "importing from Google Drive": "由 Google Drive 匯入", "importing from Gmail": "由 Gmail 匯入",
     "This trip has no time zone, so times count as {zone} time. Add one under Edit trip.": "呢個旅程未有時區，所以時間會當係 {zone} 時間。請喺「編輯旅程」加返。",
     # the map
+    "That isn't a Google My Maps link. It should contain google.com/maps/d/ and mid=.": "呢個唔係 Google「我的地圖」嘅連結。連結入面應該有 google.com/maps/d/ 同 mid=。",
     "Turn on place search first.": "請先開啟地點搜尋。",
     "OpenStreetMap is busy. Try again in a few minutes.": "OpenStreetMap 而家好忙，請過幾分鐘再試。", "Couldn't reach OpenStreetMap. Try again.": "連唔到 OpenStreetMap，請再試。",
     "That map file can't be read. Export it again from My Maps as KML or KMZ.": "讀唔到呢個地圖檔案。請喺「我的地圖」再匯出做 KML 或者 KMZ。",

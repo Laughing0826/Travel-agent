@@ -2,6 +2,7 @@
 import { commas, sentences, T } from "./language.js";
 import { act, api, cash, confirmBox, F, form, h, me, money, nice, render, route, safe, span, toast } from "./core.js";
 import { watchForm } from "./fares.js";
+import { mapOnTrip } from "./map.js";
 
 export async function tripsPage() {
   const list = await api("GET", "/api/trips");
@@ -39,6 +40,7 @@ export async function tripPage(id) {
   for (const i of t.items) days.set(i.day, [...(days.get(i.day) || []), i]);
   const n = d => t.start_date && d ? Math.round((new Date(d) - new Date(t.start_date)) / 864e5) + 1 : 0;
   const s = t.spend;
+  const map = t.items.length || t.my_map ? mapOnTrip(id, t.my_map, render) : null;
 
   return [h("div", { class: "head" }, h("div", {}, h("h1", {}, t.title),
     h("p", { class: "soft" }, commas([t.destination, span(t)])), tripTabs(id, "plan")),
@@ -47,6 +49,7 @@ export async function tripPage(id) {
       act(T("Edit trip"), () => form(T("Edit trip"), F.trip, t, T("Save"), async v => { await api("PUT", base, v); render(); },
         d => act(T("Delete trip"), () => { d.close(); confirmBox(sentences([T("Delete “{x}” and everything in it? This can't be undone.", { x: t.title }), t.drive_url && T("The copy in your Google Drive stays.")]), T("Delete trip"),
           async () => { await api("DELETE", base); location.hash = "#/trips"; }); }, { class: "quiet bad" }))))),
+  map,
   h("div", { class: "two" },
     h("section", { class: "sheet stack", "aria-label": T("Plan") }, h("p", { class: "key small soft" },
       h("span", {}, h("i", { class: "full" }), T("Booked")), h("span", {}, h("i"), T("Not booked"))),

@@ -1,6 +1,6 @@
 // The trip map: pins by type, a card for each, a legend, search and tap-to-place. Drawn with Leaflet (BSD-2-Clause).
-import { act, api, cap, h, me, nice, span, sv, toast } from "./core.js";
-import { commas, T } from "./language.js";
+import { act, api, cap, h, me, nice, render, span, sv, toast } from "./core.js";
+import { commas, lang, T } from "./language.js";
 import { itemForm, tripTabs } from "./trips.js";
 
 // Icon shapes are Google's Material icons (Apache-2.0).
@@ -28,6 +28,8 @@ const allow = async on => { await api("PUT", "/api/places/search", { on }); me.f
 const about = () => [h("p", { class: "soft" }, T("The app can find the places in your plans with OpenStreetMap's free search. It sends place names, without your name or account.")),
   h("p", { class: "soft" }, T("The search runs on donated servers, so it has rules: at most one search a second for the whole app, no bulk searching, and access can be withdrawn. The app keeps to them and saves every answer."), " ", h("a", { href: RULES, target: "_blank", rel: "noopener noreferrer" }, T("Read the rules")))];
 let later = false;  // "Not now" lasts until the app is opened again
+const COARSE = window.matchMedia("(pointer: coarse)").matches;
+const GOOGLE = "https://www.google.com/maps/d/";
 let seen = { id: null };  // where each visit left the map: day, hidden types and view
 
 export function mapSettings() {
@@ -38,19 +40,20 @@ export function mapSettings() {
   return part;
 }
 
-export async function mapPage(id) {
+// The map itself. The trip's own page shows it small, above the plan; the Map tab adds the tools around it.
+export async function tripMap(id, small, changed) {
   if (!document.getElementById("leaflet")) document.head.append(h("link", { id: "leaflet", rel: "stylesheet", href: "/static/leaflet/leaflet.css" }));
   const base = `/api/trips/${id}`;
   let [m] = await Promise.all([api("GET", `${base}/map`), import("/static/leaflet/leaflet.js")]);
   const L = window.L;
   if (seen.id !== id) seen = { id, day: "", off: new Set(), at: null };
-  let map = null, layer, extra, placing = null, finding = false, touched = !!seen.at;
+  let map = null, layer, extra, placing = null, finding = false, touched = !small && !!seen.at;
 
   const canvas = h("div", { class: "canvas", role: "region", "aria-label": T("Map") });
   const card = h("section", { class: "place", hidden: true, tabindex: "-1", "aria-label": T("Place") });
   const legend = h("div", { class: "legend", hidden: true }), results = h("ul", { class: "found", hidden: true });
   const hint = h("div", { class: "aim", role: "status", hidden: true });
-  const status = h("p", { class: "small soft", role: "status" }), missing = h("div", {}), dayLink = h("div", {});
+  const status = h("span", { class: "small soft", role: "status" }), missing = h("div", {}), dayLink = h("div", {}), lost = h("span", {});
   const days = h("select", { "aria-label": T("Day"), onchange: () => { seen.day = days.value; shut(); paint(); fit(); } });
   const named = (i, p) => p.code ? T("{x} at {code}", { x: i.title, code: p.code }) : i.title;
   const byId = n => m.items.find(i => i.id === n);
@@ -86,15 +89,16 @@ export async function mapPage(id) {
     days.replaceChildren(h("option", { value: "" }, T("All days")), ...dates.map(d => h("option", { value: d }, nice(d, { weekday: "short", day: "numeric", month: "short" }))));
     days.value = seen.day;
 
-    const lost = m.items.filter(i => m.missing.includes(i.id)), wasOpen = missing.querySelector("details")?.open;
-    missing.replaceChildren(...(lost.length ? [h("details", { class: "sheet", open: !!wasOpen }, h("summary", {}, T("Not on the map ({n})", { n: lost.length })),
+    const unplaced = m.items.filter(i => m.missing.includes(i.id)), wasOpen = missing.querySelector("details")?.open;
+    missing.replaceChildren(...(unplaced.length ? [h("details", { class: "sheet", open: !!wasOpen }, h("summary", {}, T("Not on the map ({n})", { n: unplaced.length })),
       h("p", { class: "soft" }, T("These have no place the app could find. Put the pin in yourself, or edit the item and give the place's full name.")),
-      h("ul", { class: "deals" }, lost.map(i => h("li", {}, h("div", {}, h("strong", {}, i.title), h("p", { class: "small soft" }, commas([nice(i.day, { day: "numeric", month: "short" }), i.location]))),
+      h("ul", { class: "deals" }, unplaced.map(i => h("li", {}, h("div", {}, h("strong", {}, i.title), h("p", { class: "small soft" }, commas([nice(i.day, { day: "numeric", month: "short" }), i.location]))),
         h("div", { class: "row" }, act(T("Place on map"), () => aim(i), { "aria-label": T("Place {x} on the map", { x: i.title }) }), act(T("Edit"), () => itemForm(id, i, reload), { class: "quiet", "aria-label": T("Edit {x}", { x: i.title }) }))))))] : []));
     const go = seen.day ? stops() : [], far = go.slice(0, 11), pt = p => `${p.lat},${p.lon}`;
     dayLink.replaceChildren(...(far.length > 1 ? [away(`https://www.google.com/maps/dir/?api=1&origin=${pt(far[0])}&destination=${pt(far.at(-1))}`
       + (far.length > 2 ? `&waypoints=${encodeURIComponent(far.slice(1, -1).map(pt).join("|"))}` : ""), go.length > far.length ? T("Directions for the first {n} stops", { n: far.length }) : T("Directions for the day"))] : []));
 
+    lost.replaceChildren(...(unplaced.length ? [h("a", { href: `#/trips/${id}/map` }, T("Not on the map ({n})", { n: unplaced.length }))] : []));
     if (!map) return;
     layer.clearLayers();
     for (const g of m.legs) if (shown(byId(g.item_id))) L.polyline(g.points, { color: "#1f1f1f", weight: 2, dashArray: "2 7", interactive: false }).addTo(layer);
@@ -118,15 +122,16 @@ export async function mapPage(id) {
   function show(p, ...kids) {
     card.replaceChildren(h("button", { type: "button", class: "quiet close", "aria-label": T("Close"), onclick: shut }, "✕"), ...kids.flat());
     card.hidden = false; card.scrollTop = 0; card.focus({ preventScroll: true });
-    map.panInside([p.lat, p.lon], { paddingTopLeft: [30, 60], paddingBottomRight: [30, innerWidth < 832 ? canvas.getBoundingClientRect().bottom - card.getBoundingClientRect().top + 30 : 60] });
+    map.panInside([p.lat, p.lon], { paddingTopLeft: [30, 80], paddingBottomRight: [30, innerWidth < 832 ? canvas.getBoundingClientRect().bottom - card.getBoundingClientRect().top + 30 : 60] });
   }
   function open(s) {
     extra.clearLayers();
+    const brief = small && !box.classList.contains("full");  // the plan is right below, so only what helps you find it there
     show(s, s.here.map(([i, p]) => h("article", { class: "stack" }, h("h2", {}, pinIcon(i.kind), h("span", {}, named(i, p))),
       facts([[T("Date"), i.day && (i.end_day && i.end_day !== i.day ? T("{a} to {b}", { a: short(i.day), b: short(i.end_day) }) : short(i.day))],
-        [T("Time"), i.start_time && (i.end_time ? T("{a} to {b}", { a: i.start_time, b: i.end_time }) : i.start_time)], [T("Type"), T(cap(i.kind))],
-        [T("Place"), i.location], [T("Details"), i.details], [T("Coordinates"), coords(p)]]),
-      h("div", { class: "row" }, away(mapsTo(p), T("Directions"), "button main"), act(T("Edit"), () => itemForm(id, i, reload)), !p.code && act(T("Move pin"), () => aim(i))))));
+        [T("Time"), i.start_time && (i.end_time ? T("{a} to {b}", { a: i.start_time, b: i.end_time }) : i.start_time)], ...(brief ? [] : [[T("Type"), T(cap(i.kind))],
+        [T("Place"), i.location], [T("Details"), i.details], [T("Coordinates"), coords(p)]])]),
+      h("div", { class: "row" }, away(mapsTo(p), T("Directions"), "button main"), act(T("Edit"), () => itemForm(id, i, reload)), !p.code && !brief && act(T("Move pin"), () => aim(i))))));
   }
 
   // Tap-to-place: used for a new pin, a missing one, or moving one.
@@ -141,7 +146,8 @@ export async function mapPage(id) {
   }
   const drop1 = at => placing(at.wrap()).catch(e => toast(e.message));
 
-  async function reload() { m = await api("GET", `${base}/map`); shut(); paint(); find(); }
+  async function refresh() { m = await api("GET", `${base}/map`); shut(); paint(); find(); }
+  const reload = () => changed ? changed() : refresh();
   async function find() {
     if (finding) return;
     finding = true;
@@ -170,7 +176,9 @@ export async function mapPage(id) {
 
   const toggle = (name, fn, cls) => { const b = h("button", { type: "button", class: cls, "aria-pressed": "false", onclick: () => { b.setAttribute("aria-pressed", String(fn())); } }, name); return b; };
   const box = h("div", { class: "map" }, canvas, hint, h("div", { class: "over" }, toggle(T("Legend"), () => { legend.hidden = !legend.hidden; return !legend.hidden; }),
-    toggle(T("Full screen"), () => box.classList.toggle("full"))), legend, card);
+    toggle(T("Full screen"), () => { const full = box.classList.toggle("full"); shut(); hands(full || !small); return full; })), legend, card);
+  // In a page you scroll, one finger or the wheel moves the page; two fingers move the map.
+  const hands = free => { map?.dragging[free || !COARSE ? "enable" : "disable"](); map?.scrollWheelZoom[free ? "enable" : "disable"](); };
   new ResizeObserver((_, watch) => {
     if (!canvas.clientWidth) { if (map) { map.remove(); map = null; watch.disconnect(); } return; }
     if (map) return map.invalidateSize();
@@ -181,18 +189,57 @@ export async function mapPage(id) {
     L.tileLayer(m.tiles, { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin", attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }).addTo(map);
     L.control.scale({ imperial: false }).addTo(map);
     layer = L.layerGroup().addTo(map); extra = L.layerGroup().addTo(map);
-    seen.at ? map.setView(...seen.at) : fit();
+    seen.at && !small ? map.setView(...seen.at) : fit();
+    hands(!small);
     for (const ev of ["pointerdown", "wheel", "keydown"]) canvas.addEventListener(ev, () => touched = true, { passive: true });
-    map.on("moveend", () => { if (touched && seen.id === id) seen.at = [map.getCenter(), map.getZoom()]; });
+    map.on("moveend", () => { if (!small && touched && seen.id === id) seen.at = [map.getCenter(), map.getZoom()]; });
     map.on("click", e => placing ? drop1(e.latlng) : shut());
     paint(); find();
   }).observe(canvas);
   paint();
 
-  return [h("div", { class: "head" }, h("div", {}, h("h1", {}, m.trip.title), h("p", { class: "soft" }, commas([m.trip.destination, span(m.trip)])), tripTabs(id, "map"))),
-    h("div", { class: "stack" }, ask, h("div", { class: "finder" }, search, days, results), box, status,
-      h("div", { class: "row" }, act(T("Add a pin"), () => aim(null), { class: "main" }), dayLink), missing,
+  return { trip: m.trip, ask, box, status, missing, dayLink, aim, refresh, lost, finder: h("div", { class: "finder" }, search, days, results) };
+}
+
+// Someone's own Google map, in Google's frame. It can't touch the app, and the app can't see into it.
+function googleMap(id, mid) {
+  return h("div", { class: "stack" }, h("iframe", { class: "google", src: `${GOOGLE}embed?mid=${encodeURIComponent(mid)}`, title: T("Your Google map"), loading: "lazy", allowfullscreen: true,
+    sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox", referrerpolicy: "no-referrer" }),
+  h("div", { class: "row small" }, away(`${GOOGLE}viewer?mid=${encodeURIComponent(mid)}`, T("Open in Google My Maps"), ""), h("span", { class: "soft" }, T("Blank? In My Maps, share the map so that anyone with the link can view it."))));
+}
+
+const chosen = {};  // which of the two maps each trip is showing
+function either(id, mid, own) {
+  if (!mid) return own;
+  const place = h("div", {}), pick = h("div", { class: "row pick", role: "group", "aria-label": T("Map") });
+  const draw = k => { chosen[id] = k; place.replaceChildren(k === "google" ? googleMap(id, mid) : own);
+    pick.replaceChildren(...[["google", T("Your Google map")], ["trip", T("Trip map")]].map(([n, name]) => h("button", { type: "button", "aria-pressed": String(n === k), onclick: () => draw(n) }, name))); };
+  draw(chosen[id] || "google");
+  return h("div", { class: "stack" }, pick, place);
+}
+
+let kept = { key: null };  // the trip page redraws after every change; its map stays, so it doesn't flash or lose its place
+export function mapOnTrip(id, mid, changed) {
+  const key = `${id} ${lang}`;
+  if (kept.key === key && kept.section.isConnected) { kept.refresh?.().catch(() => {}); return kept.section; }
+  const section = h("section", { class: "small-map noprint", "aria-label": T("Map") }), now = kept = { key, section };
+  tripMap(id, true, changed).then(t => { now.refresh = t.refresh;
+    section.append(either(id, mid, h("div", { class: "stack" }, t.box,
+      h("p", { class: "row small soft" }, COARSE && T("Move the map with two fingers, or open it full screen."), t.lost, t.status)))); }, () => section.remove());  // the plan is still there without it
+  return section;
+}
+
+export async function mapPage(id) {
+  const t = await tripMap(id), { trip } = t, base = `/api/trips/${id}`;
+  const own = h("div", { class: "stack" }, t.ask, t.finder, t.box, t.status, h("div", { class: "row" }, act(T("Add a pin"), () => t.aim(null), { class: "main" }), t.dayLink), t.missing);
+  const link = h("input", { type: "text", inputmode: "url", autocapitalize: "none", autocomplete: "off", required: true, maxlength: 2000, "aria-label": T("Link to your Google map"), placeholder: "https://www.google.com/maps/d/…" });
+  const save = async text => { await api("PUT", `${base}/my-map`, { link: text }); delete chosen[id]; render(); };
+  return [h("div", { class: "head" }, h("div", {}, h("h1", {}, trip.title), h("p", { class: "soft" }, commas([trip.destination, span(trip)])), tripTabs(id, "map"))),
+    h("div", { class: "stack" }, either(id, trip.my_map, own),
       h("section", { class: "sheet stack" }, h("h2", {}, T("Google My Maps")),
-        h("p", { class: "soft" }, T("Move a map either way. In My Maps, choose Import to open the file from here, or Export to KML/KMZ in the map's menu to make one for this app.")),
+        trip.my_map ? h("div", { class: "row" }, h("strong", {}, T("Your Google map is shown with this trip.")), act(T("Stop showing it"), () => save("")))
+          : [h("p", { class: "soft" }, T("Show your own Google map here. In My Maps, share the map so that anyone with the link can view it, then copy the link and paste it below.")),
+            h("form", { class: "row", onsubmit: async e => { e.preventDefault(); try { await save(link.value); window.scrollTo(0, 0); } catch (x) { toast(x.message); } } }, link, h("button", { class: "main" }, T("Show my map")))],
+        h("p", { class: "soft" }, T("Or move the pins as a file. In My Maps, choose Import to open the file from here, or Export to KML/KMZ in the map's menu to make one for this app.")),
         h("div", { class: "row" }, h("a", { class: "button", href: `${base}/trip.kml` }, T("Download for My Maps")), h("a", { class: "button", href: `#/import/${id}` }, T("Import from My Maps")))))];
 }

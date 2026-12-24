@@ -248,6 +248,33 @@ def test_a_map_survives_the_trip_to_my_maps_and_back(web, osm):
             ("flight", "HKG to KIX (HKG)", day(30), None, "09:00", "14:00", None), ("flight", "HKG to KIX (KIX)", day(30), None, "09:00", "14:00", None)])
 
 
+MID = "1AbC-d_EfGhIjKlMnOpQrStUvWxYz012"
+
+
+@pytest.mark.parametrize("link", [
+    f"https://www.google.com/maps/d/viewer?mid={MID}&usp=sharing", f"https://www.google.com/maps/d/u/0/edit?hl=zh-HK&mid={MID}&ll=35,135&z=12",
+    f"https://google.com.hk/maps/d/viewer?mid={MID}", f'<iframe src="https://www.google.com/maps/d/u/0/embed?mid={MID}&ehbc=2E312F" width="640"></iframe>',
+    f'<iframe src="https://www.google.com/maps/d/embed?hl=en&amp;mid={MID}"></iframe>'])
+def test_your_own_google_map_can_be_shown(web, link):
+    t, _ = trip(web)
+    assert web.put(f"/api/trips/{t}/my-map", json={"link": link}).json() == {"my_map": MID}
+    assert web.get(f"/api/trips/{t}").json()["my_map"] == MID and web.get(f"/api/trips/{t}/map").json()["trip"]["my_map"] == MID
+    web.put(f"/api/trips/{t}/my-map", json={"link": ""})
+    assert web.get(f"/api/trips/{t}").json()["my_map"] is None
+
+
+def test_only_google_my_maps_can_be_shown(web):
+    t, _ = trip(web)
+    for link in ("https://evil.example/maps/d/viewer?mid=" + MID, "https://google.com.evil.example/maps/d/viewer?mid=" + MID, "https://www.google.com/maps/@35,135,12z",
+                 "https://www.google.com/maps/d/viewer?mid=short", "javascript:alert(1)//google.com/maps", "https://maps.app.goo.gl/abc"):
+        r = web.put(f"/api/trips/{t}/my-map", json={"link": link})
+        assert r.status_code == 400 and "My Maps" in r.json()["detail"], link
+    policy = web.get("/").headers["content-security-policy"]
+    assert "frame-src https://www.google.com/maps/d/;" in policy and "script-src" not in policy
+    other = trips.create_trip(account("other@example.com", "Other"), TripIn(title="Theirs"))
+    assert web.put(f"/api/trips/{other}/my-map", json={"link": ""}).status_code == 404
+
+
 def test_pins_are_in_the_spreadsheet(web, osm):
     t, _ = trip(web, {"title": "Gates", "location": "Fushimi Inari"})
     find_all(web, t)
