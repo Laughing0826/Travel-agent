@@ -4,14 +4,14 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, Request, UploadFile
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import agent, ai, config, db, drive_copy, flights, google, monitor, spending, trips, workbook
-from .models import ExpenseIn, PersonIn, Strict
+from . import agent, ai, config, db, drive_copy, flights, google, monitor, trips, workbook
+from .models import Strict
 from .web import User, download
 from .routes import ROUTERS
 
@@ -68,67 +68,6 @@ async def _bad_value(_, e):
 @app.exception_handler(flights.FareError)
 async def _service(_, e):
     return JSONResponse({"detail": str(e)}, 502)
-
-
-@app.get("/api/trips/{trip_id}/spending")
-async def trip_spending(trip_id: int, user: User):
-    return spending.summary(user["id"], trip_id)
-
-
-@app.post("/api/trips/{trip_id}/people")
-async def new_person(trip_id: int, data: PersonIn, user: User):
-    return {"id": spending.add_person(user["id"], trip_id, data)}
-
-
-@app.put("/api/people/{person_id}")
-async def rename_person(person_id: int, data: PersonIn, user: User):
-    spending.rename_person(user["id"], person_id, data)
-    return {}
-
-
-@app.delete("/api/people/{person_id}")
-async def remove_person(person_id: int, user: User):
-    spending.remove_person(user["id"], person_id)
-    return {}
-
-
-@app.post("/api/trips/{trip_id}/expenses")
-async def new_expense(trip_id: int, data: ExpenseIn, user: User):
-    return {"id": spending.add_expense(user["id"], trip_id, data)}
-
-
-@app.put("/api/expenses/{expense_id}")
-async def edit_expense(expense_id: int, data: ExpenseIn, user: User):
-    spending.change_expense(user["id"], expense_id, data)
-    return {}
-
-
-@app.delete("/api/expenses/{expense_id}")
-async def delete_expense(expense_id: int, user: User):
-    spending.remove_expense(user["id"], expense_id)
-    return {}
-
-
-@app.post("/api/trips/{trip_id}/receipts")
-async def new_receipt(trip_id: int, user: User, file: UploadFile = File()):
-    return {"id": spending.add_receipt(user["id"], trip_id, await file.read(spending.MAX_PHOTO + 1))}
-
-
-@app.post("/api/receipts/{receipt_id}/read")
-async def read_receipt(receipt_id: int, user: User):
-    return await spending.read_receipt(user["id"], receipt_id)
-
-
-@app.get("/api/receipts/{receipt_id}")
-async def show_receipt(receipt_id: int, user: User):
-    r = spending.owned_receipt(user["id"], receipt_id)
-    return Response(r["data"], media_type=r["media"], headers={"Content-Disposition": "inline"})
-
-
-@app.delete("/api/receipts/{receipt_id}")
-async def drop_receipt(receipt_id: int, user: User):
-    spending.drop_unsaved_receipt(user["id"], receipt_id)
-    return {}
 
 
 @app.get("/api/trips/{trip_id}/trip.xlsx")

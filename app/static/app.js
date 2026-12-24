@@ -1,12 +1,13 @@
 // Starts the app: the sign-in page, the top bar and which page to show.
-import { commas, lang, sentences, T, useLang } from "./language.js";
-import { act, api, cash, confirmBox, F, form, h, me, nice, render, safe, setMe, shell, span, toast, view, when } from "./core.js";
+import { lang, T, useLang } from "./language.js";
+import { act, api, confirmBox, h, me, render, safe, setMe, shell, toast, view, when } from "./core.js";
 import { langPicker } from "./language-picker.js";
 import { faresPage } from "./fares.js";
 import { importPage } from "./importing.js";
 import { alertsPage, badge, peek } from "./reminders.js";
 import { settingsPage } from "./settings.js";
-import { tripPage, tripsPage, tripTabs } from "./trips.js";
+import { spendingPage } from "./spending.js";
+import { tripPage, tripsPage } from "./trips.js";
 
 function welcome() {
   document.getElementById("bar").hidden = true;
@@ -23,165 +24,6 @@ function welcome() {
       h("div", { class: "stop booked" }, h("p", {}, T("Watch fares from Hong Kong, day and night"))),
       h("div", { class: "stop" }, h("p", {}, T("Hear about it when the price is right"))))),
     h("div", {}, h("a", { class: "button main", href: "/auth/login" }, T("Sign in with Google")))));
-}
-
-const CATS = { flight: ["✈️", "Flight"], hotel: ["🏨", "Hotel"], transport: ["🚆", "Transport"], food: ["🍜", "Food"],
-  activity: ["🎟️", "Activity"], shopping: ["🛍️", "Shopping"], fees: ["🧾", "Tax and fees"], other: ["💴", "Other"] };
-
-const SPLITS = [["equal", "Equally"], ["shares", "By shares"], ["amounts", "By amount"]];
-const KINDS = [["expense", "Expense"], ["income", "Income"], ["transfer", "Transfer"]];
-const cents = cur => { try { return new Intl.NumberFormat("en", { style: "currency", currency: cur }).resolvedOptions().maximumFractionDigits; } catch { return 2; } };
-const todayIso = () => new Date().toLocaleDateString("en-CA");
-let look = { by: "categories", who: "total" };
-
-function seg(label, options, value, change) {
-  return h("div", { class: "langs", role: "group", "aria-label": label }, options.map(([k, name]) =>
-    h("button", { type: "button", "aria-pressed": String(k === value), onclick: () => change(k) }, name)));
-}
-
-// Shrinks the photo before it's sent. Redrawing it also drops hidden details such as where it was taken.
-async function shrink(file) {
-  let img;
-  try { img = await createImageBitmap(file); } catch { throw new Error(T("This browser can't open that photo. Use a JPEG or PNG.")); }
-  const k = Math.min(1, 2000 / Math.max(img.width, img.height)), c = h("canvas");
-  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
-  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error(T("This browser can't open that photo. Use a JPEG or PNG."))), "image/jpeg", .85));
-}
-
-function expenseForm(s, e, done, scan) {
-  const cur = s.trip.currency, v = { ...e, shares: e.shares || Object.fromEntries(s.people.map(p => [p.id, 1])) };
-  const pick = (options, value) => { const el = h("select", {}, options.map(([k, n]) => h("option", { value: k }, n))); el.value = String(value); return el; };
-  const names = s.people.map(p => [p.id, p.name]), other = s.people.find(p => p.id !== v.payer_id);
-  const title = h("input", { required: true, maxlength: 200, value: v.title || "" }), amount = h("input", { type: "number", required: true, min: 0, step: "any", inputmode: "decimal", value: v.amount ?? "" });
-  const currency = h("input", { maxlength: 3, required: true, value: v.currency || cur }), rate = h("input", { type: "number", min: 0, step: "any", value: v.rate && v.currency !== cur ? v.rate : s.rates[v.currency] ?? "" });
-  const category = pick(Object.entries(CATS).map(([k, [icon, n]]) => [k, `${icon} ${T(n)}`]), v.category), day = h("input", { type: "date", required: true, value: v.day });
-  const payer = pick(names, v.payer_id), to = pick(names, v.to_id || (other || s.people[0]).id), split = pick(SPLITS.map(([k, n]) => [k, T(n)]), v.split || "equal");
-  const rows = s.people.map(p => { const w = v.shares[p.id];
-    const on = h("input", { type: "checkbox", checked: !!w }), part = h("input", { type: "number", min: 0, step: "any", value: split.value === "equal" ? "" : w ?? "", "aria-label": T("Share for {x}", { x: p.name }) }), gets = h("span", { class: "soft" });
-    return { p, on, part, gets, el: h("li", {}, h("label", { class: "check" }, on, p.name), part, gets) }; });
-  const label = (name, el, wide) => h("label", { class: wide ? "wide" : "" }, h("span", {}, T(F.expense.find(f => f[0] === name)[1])), el);
-  const box = { rate: h("label", {}, h("span"), rate), category: label("category", category), to: label("to_id", to), payer: label("payer_id", payer),
-    split: h("fieldset", { class: "wide" }, h("legend", {}, T("Split")), split, h("ul", { class: "splits" }, rows.map(r => r.el))) };
-  const kinds = h("div"), sum = h("p", { class: "small soft" }), problem = h("p", { class: "problem", role: "alert" });
-  const code = () => currency.value.trim().toUpperCase();
-  const weights = () => Object.fromEntries(rows.map(r => [r.p.id, split.value === "equal" ? Number(r.on.checked) : Number(r.part.value) || 0]));
-  const show = () => {
-    const kind = v.kind, c = code(), n = Number(amount.value) || 0, w = weights(), all = Object.values(w).reduce((a, b) => a + b, 0);
-    kinds.replaceChildren(seg(T("Type"), KINDS.map(([k, x]) => [k, T(x)]), kind, k => { v.kind = k; show(); }));
-    box.rate.hidden = c.length !== 3 || c === cur; box.rate.firstChild.textContent = T("1 {a} in {b}", { a: c, b: cur });
-    box.to.hidden = kind !== "transfer"; box.split.hidden = box.category.hidden = kind === "transfer";
-    box.payer.firstChild.textContent = kind === "income" ? T("Received by") : T("Paid by");
-    for (const r of rows) {
-      r.on.hidden = split.value !== "equal"; r.part.hidden = split.value === "equal";
-      r.gets.hidden = split.value === "amounts";
-      r.gets.textContent = all && w[r.p.id] ? cash(Number((n * w[r.p.id] / all).toFixed(cents(c))), c) : "";
-    }
-    const left = Math.round((n - all) * 100) / 100;
-    sum.textContent = kind !== "transfer" && split.value === "amounts" && left ? (left > 0 ? T("{x} still to divide", { x: cash(left, c) }) : T("{x} too much", { x: cash(-left, c) })) : "";
-  };
-  split.addEventListener("change", () => { const n = Number(amount.value) || 0, on = rows.filter(r => r.on.checked).length || 1;
-    for (const r of rows) r.part.value = split.value === "shares" ? Number(r.on.checked) : r.on.checked ? Math.floor(n / on * 100) / 100 : 0; show(); });
-  currency.addEventListener("change", () => { rate.value = s.rates[code()] ?? ""; show(); });
-  let photo = e.receipt_id ?? null, saved = false, turn = 0;
-  const typed = new Set(e.title ? [title] : []), said = h("p", { class: "small", role: "status" }), shown = h("div", { class: "row" });
-  const unsaved = id => { if (id && id !== e.receipt_id) api("DELETE", `/api/receipts/${id}`).catch(() => {}); };
-  const file = h("input", { type: "file", accept: "image/*", class: "vh", onchange: () => file.files[0] && attach(file.files[0]) });
-  const frame = () => shown.replaceChildren(...[
-    photo && h("a", { href: `/api/receipts/${photo}`, target: "_blank", rel: "noopener" }, h("img", { class: "thumb", src: `/api/receipts/${photo}`, alt: T("Receipt photo") })),
-    h("label", { class: "button" }, photo ? T("Change photo") : T("Add receipt photo"), file),
-    photo && act(T("Remove photo"), () => { unsaved(photo); photo = null; turn++; said.textContent = ""; frame(); }, { class: "quiet" })].filter(Boolean));
-  async function attach(f) {
-    const mine = ++turn; go.disabled = true; said.textContent = T("Adding the photo…");
-    try {
-      const body = new FormData(); body.append("file", await shrink(f), "receipt.jpg");
-      const { id } = await api("POST", `/api/trips/${s.trip.id}/receipts`, body);
-      if (mine !== turn || !d.open) return unsaved(id);
-      unsaved(photo); photo = id; frame(); go.disabled = false;
-      if (e.id) { said.textContent = T("Photo added. Save to keep it."); return; }  // never overwrite a saved expense
-      if (!me.ai) { said.textContent = T("Photo added. Set ANTHROPIC_API_KEY and Claude can fill in the details for you."); return; }
-      said.textContent = T("Claude is reading the receipt…");
-      const r = await api("POST", `/api/receipts/${id}/read`);
-      if (mine !== turn || !d.open) return;
-      const fill = (el, value) => { if (value !== null && !typed.has(el)) { el.value = value; return true; } };
-      fill(title, r.title); fill(amount, r.amount); fill(day, r.day); fill(category, r.category);
-      if (r.currency !== code() && fill(currency, r.currency)) rate.value = s.rates[code()] ?? "";
-      if (split.value === "amounts") { split.value = "equal"; }
-      show(); said.textContent = sentences([T("Filled in from the photo. Check it before you save."), ...r.notes]);
-      if (!box.rate.hidden && !rate.value) rate.focus();
-    } catch (x) { if (mine === turn) said.textContent = x.message; } finally { if (mine === turn) { go.disabled = false; file.value = ""; } }
-  }
-  const go = h("button", { class: "main" }, T("Save")), heading = e.id ? T("Edit expense") : T("Add expense"), d = h("dialog", { "aria-label": heading });
-  d.append(h("form", { oninput: ev => { typed.add(ev.target); show(); }, onsubmit: async ev => {
-    ev.preventDefault(); go.disabled = true;
-    const body = { kind: v.kind, title: title.value, category: category.value, day: day.value, amount: Number(amount.value), currency: currency.value, rate: box.rate.hidden ? null : Number(rate.value) || null,
-      payer_id: Number(payer.value), to_id: v.kind === "transfer" ? Number(to.value) : null, split: split.value, shares: v.kind === "transfer" ? {} : weights(), item_id: v.item_id ?? null, receipt_id: photo };
-    try { await (e.id ? api("PUT", `/api/expenses/${e.id}`, body) : api("POST", `/api/trips/${s.trip.id}/expenses`, body)); saved = true; d.close(); done(); }
-    catch (x) { problem.textContent = x.message; } finally { go.disabled = false; }
-  } }, h("h2", {}, heading), shown, said, kinds, h("div", { class: "fields" }, label("title", title, true), label("amount", amount), label("currency", currency), box.rate, box.category, box.payer, box.to, label("day", day), box.split), sum, problem,
-    h("div", { class: "row" }, go, h("button", { type: "button", onclick: () => d.close() }, T("Cancel")),
-      e.id && act(T("Delete"), () => { d.close(); confirmBox(T("Delete “{x}”?", { x: e.title }), T("Delete"), async () => { await api("DELETE", `/api/expenses/${e.id}`); done(); }); }, { class: "quiet bad" }))));
-  d.addEventListener("close", () => { if (!saved) unsaved(photo); d.remove(); });
-  document.body.append(d); frame(); show(); d.showModal();
-  if (scan) file.click();
-}
-
-function breakdown(s) {
-  const box = h("section", { class: "sheet stack" });
-  const show = () => {
-    const rows = s[look.by].filter(r => r.total || r.mine), total = look.who === "mine" ? s.mine : s.total, top = Math.max(...rows.map(r => r[look.who]), 0);
-    box.replaceChildren(h("h2", {}, T("Where the money went")), h("div", { class: "row" },
-      seg(T("Group by"), [["categories", T("Category")], ["days", T("Day")]], look.by, k => { look.by = k; show(); }),
-      s.people.length > 1 ? seg(T("Whose spending"), [["total", T("Everyone")], ["mine", T("Just me")]], look.who, k => { look.who = k; show(); }) : ""),
-    h("ul", { class: "bars" }, rows.map(r => {
-      const n = r[look.who], fill = h("i"); fill.style.width = `${top > 0 ? Math.max(n, 0) / top * 100 : 0}%`;
-      return h("li", {}, h("span", {}, look.by === "days" ? nice(r.key, { weekday: "short", day: "numeric", month: "short" }) : `${CATS[r.key][0]} ${T(CATS[r.key][1])}`),
-        h("span", {}, cash(n, s.trip.currency), total > 0 && n > 0 && h("span", { class: "soft small" }, ` ${Math.round(n / total * 100)}%`)), h("div", { class: "track", "aria-hidden": "true" }, fill)); })));
-  };
-  show();
-  return box;
-}
-
-async function spendingPage(id) {
-  const s = await api("GET", `/api/trips/${id}/spending`), t = s.trip, cur = t.currency, me_ = s.people.find(p => p.is_me);
-  const name = pid => s.people.find(p => p.id === pid).name, fresh = { kind: "expense", category: "food", day: t.end_date && t.end_date < todayIso() ? t.end_date : todayIso(), payer_id: me_.id };
-  const add = (e, scan) => expenseForm(s, { ...fresh, ...e }, render, scan);
-  const person = p => form(p ? T("Rename") : T("Add a traveller"), F.person, p || {}, T("Save"), async v => {
-    await (p ? api("PUT", `/api/people/${p.id}`, v) : api("POST", `/api/trips/${id}/people`, v)); render(); },
-    p && !p.is_me && (d => act(T("Remove"), async () => { await api("DELETE", `/api/people/${p.id}`); d.close(); render(); }, { class: "quiet bad" })));
-  const says = { expense: "Paid by {x}", income: "Received by {x}", transfer: "{x} paid {y}" };
-  const line = e => h("li", {}, h("button", { type: "button", class: "expense", onclick: () => add(e) },
-    h("span", { class: "icon", "aria-hidden": "true" }, e.kind === "transfer" ? "🔁" : e.kind === "income" ? "💰" : CATS[e.category][0]),
-    h("span", {}, h("strong", {}, e.title, e.receipt_id && h("span", { role: "img", "aria-label": T("Has a photo"), title: T("Has a photo") }, " 📷")), h("span", { class: "soft small" }, commas([T(says[e.kind], { x: name(e.payer_id), y: e.to_id && name(e.to_id) }),
-      e.kind !== "transfer" && s.people.length > 1 && T("my share {x}", { x: cash((e.kind === "income" ? -1 : 1) * (e.parts[me_.id] || 0), cur) })]))),
-    h("span", { class: "sum" }, h("strong", {}, cash(e.kind === "income" ? -e.value : e.value, cur)), e.currency !== cur && h("span", { class: "soft small" }, cash(e.amount, e.currency)))));
-  const listing = h("div", { class: "stack" }), search = h("input", { type: "search", "aria-label": T("Search expenses"), placeholder: T("Search expenses"), oninput: () => fill() });
-  const fill = () => {
-    const q = search.value.trim().toLowerCase(), days = new Map();
-    for (const e of s.expenses) if (`${e.title} ${name(e.payer_id)} ${T(CATS[e.category][1])}`.toLowerCase().includes(q)) days.set(e.day, [...(days.get(e.day) || []), e]);
-    listing.replaceChildren(...[...days].map(([d, es]) => h("section", {}, h("h3", {}, nice(d)), h("ul", { class: "expenses" }, es.map(line)))));
-    if (!days.size) listing.append(h("p", {}, s.expenses.length ? T("Nothing found.") : T("No expenses yet. Add what you've paid, and the app works out each person's share.")));
-  };
-  fill();
-  return [h("div", { class: "head" }, h("div", {}, h("h1", {}, t.title), h("p", { class: "soft" }, commas([t.destination, span(t)])), tripTabs(id, "spending")),
-    h("div", { class: "row" }, act(T("Scan a receipt"), () => add({}, true)), act(T("Add expense"), () => add({}), { class: "main" }))),
-  h("dl", { class: "sheet totals" }, [[T("My share"), s.mine], [T("Total spent"), s.total],
-    t.budget && [t.budget >= s.total ? T("Budget left") : T("Over budget by"), Math.abs(t.budget - s.total)]].filter(Boolean).map(([k, n]) => h("div", {}, h("dt", { class: "soft" }, k), h("dd", { class: "price" }, cash(n, cur))))),
-  h("div", { class: "two" }, h("div", { class: "sheet stack" }, s.expenses.length > 5 && search, listing),
-    h("div", { class: "stack" },
-      h("section", { class: "sheet stack" }, h("h2", {}, T("Who owes whom")),
-        s.people.length > 1 && (s.settle.length ? h("ul", { class: "stack" }, s.settle.map(x => h("li", { class: "todo" }, h("span", {}, T("{a} pays {b}", { a: name(x.from_id), b: name(x.to_id) }), " ", h("strong", { class: "nowrap" }, cash(x.amount, cur))),
-          act(T("Mark as paid"), async () => { await api("POST", `/api/trips/${id}/expenses`, { kind: "transfer", title: T("Settled up"), day: todayIso(), amount: x.amount, payer_id: x.from_id, to_id: x.to_id }); render(); }, { class: "quiet" }))))
-          : h("p", {}, T("All square. Nobody owes anything."))),
-        s.people.length > 1 ? h("div", { class: "scroll" }, h("table", { class: "figures" }, h("thead", {}, h("tr", {}, [T("Traveller"), T("Paid"), T("Share"), T("Balance")].map(x => h("th", {}, x)))),
-          h("tbody", {}, s.people.map(p => h("tr", {}, h("td", {}, h("button", { type: "button", class: "quiet", "aria-label": T("Edit {x}", { x: p.name }), onclick: () => person(p) }, p.name)), [p.paid, p.share, p.balance].map(n => h("td", {}, cash(n, "")))))))
-          , h("p", { class: "small soft" }, T("In {x}. A minus balance means that person owes money.", { x: cur })))
-          : h("p", { class: "soft" }, T("Travelling with others? Add them to split costs.")),
-        h("div", {}, act(T("Add a traveller"), () => person()))),
-      s.expenses.some(e => e.kind !== "transfer") && breakdown(s),
-      s.unrecorded.length > 0 && h("section", { class: "sheet stack" }, h("h2", {}, T("Booked, not recorded yet")), h("ul", {}, s.unrecorded.map(i => h("li", { class: "todo" },
-        h("span", {}, i.title, " ", h("span", { class: "soft" }, cash(i.cost, i.currency || cur))),
-        act(T("Record"), () => add({ title: i.title, amount: i.cost, currency: i.currency || cur, category: CATS[i.kind] ? i.kind : "other", item_id: i.id, ...(i.day && { day: i.day }) }), { class: "quiet", "aria-label": T("Record {x}", { x: i.title }) })))))))];
 }
 
 async function assistantPage() {
