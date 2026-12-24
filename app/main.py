@@ -12,7 +12,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import agent, ai, calendar_file, config, db, drive_copy, flights, google, monitor, spending, trips, workbook
 from .i18n import tr
-from .models import Draft, ExpenseIn, ItemIn, PersonIn, Strict, TripIn, WatchChange, WatchIn
+from .models import Draft, ExpenseIn, ItemIn, PersonIn, Strict, TripIn
 from .web import User, download
 from .routes import ROUTERS
 
@@ -304,54 +304,6 @@ async def save_import(data: SaveDraft, user: User):
     for w in data.draft.watches:
         monitor.create_watch(user["id"], w.model_copy(update={"trip_id": trip_id}))
     return {"trip_id": trip_id, "added": added, "skipped": skipped, "watches": len(data.draft.watches)}
-
-
-@app.get("/api/watches")
-async def list_watches(user: User):
-    return monitor.list_watches(user["id"])
-
-
-@app.post("/api/watches")
-async def new_watch(data: WatchIn, user: User):
-    watch_id = monitor.create_watch(user["id"], data)
-    if flights.source():
-        await monitor.check(watch_id)
-    return {"id": watch_id}
-
-
-@app.patch("/api/watches/{watch_id}")
-async def edit_watch(watch_id: int, data: WatchChange, user: User):
-    monitor.change_watch(user["id"], watch_id, data)
-    return {}
-
-
-@app.delete("/api/watches/{watch_id}")
-async def delete_watch(watch_id: int, user: User):
-    monitor.owned_watch(user["id"], watch_id)
-    db.run("DELETE FROM watches WHERE id=?", watch_id)
-    return {}
-
-
-@app.post("/api/watches/{watch_id}/check")
-async def check_watch(watch_id: int, user: User):
-    monitor.owned_watch(user["id"], watch_id)
-    await monitor.check(watch_id)
-    return monitor.view(monitor.owned_watch(user["id"], watch_id), full=True)
-
-
-@app.post("/api/watches/{watch_id}/scan")
-async def scan_watch(watch_id: int, user: User):
-    monitor.owned_watch(user["id"], watch_id)
-    await monitor.scan(watch_id)
-    return monitor.view(monitor.owned_watch(user["id"], watch_id), full=True)
-
-
-@app.post("/api/watches/{watch_id}/advice")
-async def advice(watch_id: int, user: User):
-    watch = monitor.owned_watch(user["id"], watch_id)
-    if not monitor.price_log(watch_id):
-        raise ValueError(tr("Check the fare at least once first."))
-    return (await ai.advise(monitor.facts(watch))).model_dump()
 
 
 class Message(Strict):
