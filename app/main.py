@@ -4,8 +4,8 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi import FastAPI, File, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.middleware.sessions import SessionMiddleware
@@ -13,7 +13,6 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import agent, ai, calendar_file, config, db, drive_copy, flights, google, monitor, spending, trips, workbook
 from .i18n import tr
 from .models import Draft, ExpenseIn, ItemIn, PersonIn, Strict, TripIn, WatchChange, WatchIn
-from .routes.reminders import news
 from .web import User, download
 from .routes import ROUTERS
 
@@ -70,75 +69,6 @@ async def _bad_value(_, e):
 @app.exception_handler(flights.FareError)
 async def _service(_, e):
     return JSONResponse({"detail": str(e)}, 502)
-
-
-def account(email: str, name: str | None) -> int:
-    db.run("INSERT INTO users(email,name) VALUES(?,?) ON CONFLICT(email) DO UPDATE SET name=excluded.name",
-           email, name)
-    return db.one("SELECT id FROM users WHERE email=?", email)["id"]
-
-
-@app.get("/auth/login")
-async def login(request: Request):
-    if config.DEMO_MODE:
-        request.session["uid"] = account("demo@localhost", "Demo traveller")
-        return RedirectResponse("/", 303)
-    url, pending = google.auth_request(google.LOGIN_SCOPE, offline=False, email=None)
-    request.session["oauth"] = pending
-    return RedirectResponse(url, 303)
-
-
-@app.get("/auth/connect/{feature}")
-async def connect(feature: str, request: Request, user: User):
-    if feature not in google.FEATURES or config.DEMO_MODE:
-        raise HTTPException(404, tr("Google features need a real Google sign-in."))
-    url, pending = google.auth_request(f"{google.LOGIN_SCOPE} {google.FEATURES[feature]}",
-                                       offline=True, email=user["email"])
-    request.session["oauth"] = pending | {"uid": user["id"]}
-    return RedirectResponse(url, 303)
-
-
-@app.get("/auth/callback")
-async def callback(request: Request, code: str = "", state: str = "", error: str = ""):
-    pending = request.session.pop("oauth", None)
-    if error:
-        return RedirectResponse("/?notice=cancelled", 303)
-    if not pending or not code or not secrets.compare_digest(pending["state"], state):
-        return RedirectResponse("/?notice=expired", 303)
-    try:
-        tokens, who = await google.exchange(code, pending["verifier"])
-    except google.GoogleError:
-        return RedirectResponse("/?notice=google", 303)
-    email = str(who.get("email", "")).lower()
-    if not who.get("email_verified") or email not in config.ALLOWED_EMAILS:
-        request.session.clear()
-        return RedirectResponse("/?notice=not_allowed", 303)
-    uid = account(email, who.get("name"))
-    if "uid" in pending:
-        if pending["uid"] != uid:
-            return RedirectResponse("/?notice=other_account", 303)
-        google.store_grant(uid, tokens)
-    request.session["uid"] = uid
-    return RedirectResponse("/", 303)
-
-
-@app.post("/auth/logout")
-async def logout(request: Request):
-    request.session.clear()
-    return {}
-
-
-@app.get("/api/me")
-async def me(user: User):
-    return {
-        "name": user["name"], "email": user["email"], "lang": user["lang"], "demo": config.DEMO_MODE, "ai": ai.enabled(),
-        "fares": flights.source(), "features": google.features(user),
-        "drive": drive_copy.status(user["id"]),
-        "home": config.HOME_AIRPORT, "currency": config.CURRENCY, "sites": config.HK_SITES,
-        "check_hours": round(monitor.check_interval().total_seconds() / 3600, 1), "scan_hours": config.SCAN_HOURS,
-        "lookups": [flights.used_quota("fares"), config.MONTHLY_SEARCH_LIMIT],
-        "scans": [flights.used_quota("scans"), config.MONTHLY_SCAN_LIMIT],
-    } | news(user["id"])
 
 
 @app.get("/api/trips")
@@ -442,12 +372,6 @@ async def send_chat(data: Message, user: User):
 @app.delete("/api/chat")
 async def clear_chat(user: User):
     await agent.forget(user["id"])
-    return {}
-
-
-@app.delete("/api/google")
-async def disconnect_google(user: User):
-    await google.disconnect(user["id"])
     return {}
 
 

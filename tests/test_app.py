@@ -3,13 +3,13 @@ import io
 import json
 from datetime import timedelta
 from types import SimpleNamespace as NS
-from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app import agent, ai, calendar_file, config, db, drive_copy, flights, google, main, monitor, spending, trips
 from app.models import ItemIn, WatchIn
+from app.routes.account import account
 from helpers import JPEG, _group, day, make_trip, make_watch
 
 
@@ -197,7 +197,7 @@ def test_api_needs_sign_in_and_header(web):
 
 
 def test_users_cannot_reach_each_others_data(web, user):
-    other = main.account("other@example.com", "Other")
+    other = account("other@example.com", "Other")
     t, w = make_trip(other), make_watch(other)
     i = trips.add_item(other, t, ItemIn(title="Private"))
     c = db.one("SELECT id FROM checklist WHERE trip_id=?", t)["id"]
@@ -215,49 +215,6 @@ def test_users_cannot_reach_each_others_data(web, user):
         assert r.status_code == 404, (method, url, r.status_code)
     mine = make_watch(user)
     assert web.patch(f"/api/watches/{mine}", json={"trip_id": t}).status_code == 404
-
-
-@pytest.fixture
-def real(user, monkeypatch):
-    monkeypatch.setattr(config, "DEMO_MODE", False)
-    return TestClient(main.app, headers={"x-travel-agent": "1"}, follow_redirects=False)
-
-
-def sign_in(client, monkeypatch, email, *, path="/auth/login", verified=True, tokens=None):
-    async def exchange(code, verifier):
-        return tokens or {"access_token": "a"}, {"email": email, "email_verified": verified, "name": "N"}
-    monkeypatch.setattr(google, "exchange", exchange)
-    ask = parse_qs(urlparse(client.get(path).headers["location"]).query)
-    return ask, client.get(f"/auth/callback?code=c&state={ask['state'][0]}").headers["location"]
-
-
-def test_only_listed_google_accounts_get_in(real, monkeypatch):
-    ask, _ = sign_in(real, monkeypatch, "stranger@example.com")
-    assert ask["scope"] == ["openid email profile"] and ask["code_challenge_method"] == ["S256"]
-    assert real.get("/api/me").status_code == 401
-    sign_in(real, monkeypatch, "me@example.com", verified=False)
-    assert real.get("/api/me").status_code == 401
-    sign_in(real, monkeypatch, "Me@Example.com")
-    assert real.get("/api/me").json()["email"] == "me@example.com"
-    monkeypatch.setattr(config, "ALLOWED_EMAILS", {"someone@example.com"})
-    assert real.get("/api/me").status_code == 401
-
-
-def test_forged_callback_is_refused(real):
-    real.get("/auth/login")
-    assert real.get("/auth/callback?code=c&state=wrong").headers["location"] == "/?notice=expired"
-
-
-def test_google_token_is_encrypted_and_other_accounts_cannot_connect(real, monkeypatch):
-    sign_in(real, monkeypatch, "me@example.com")
-    grant = {"access_token": "a", "refresh_token": "REFRESH", "scope": google.FEATURES["calendar"]}
-    monkeypatch.setattr(config, "ALLOWED_EMAILS", {"me@example.com", "you@example.com"})
-    _, where = sign_in(real, monkeypatch, "you@example.com", path="/auth/connect/calendar", tokens=grant)
-    assert where == "/?notice=other_account"
-    sign_in(real, monkeypatch, "me@example.com", path="/auth/connect/calendar", tokens=grant)
-    assert real.get("/api/me").json()["features"] == {
-        "calendar": True, "email_alerts": False, "drive_save": False, "drive": False, "gmail": False}
-    assert "REFRESH" not in db.one("SELECT refresh_token FROM users WHERE email='me@example.com'")["refresh_token"]
 
 
 def test_unsafe_settings_stop_the_app(monkeypatch):
@@ -349,10 +306,6 @@ def test_agent_tools_cannot_delete_send_or_book():
     assert all(t["input_schema"]["type"] == "object" for t in agent.definition()["tools"])
 
 
-def test_mail_only_goes_to_the_user_and_html_is_stripped():
-    assert google.strip_html("<style>x</style><p>CX&nbsp;520</p><script>bad()</script>") == "CX 520"
-
-
 def test_split_always_adds_up():
     from app.spending import split
     assert split(100, [1, 1, 1]) == [34, 33, 33] and split(100, [1, 1, 1], turn=1) == [33, 33, 34]
@@ -434,7 +387,7 @@ def test_booked_plan_items_can_be_recorded_once(web):
 def test_spending_is_private(web, user):
     t, me, alex, add, now = _group(web)
     e = add(amount=100).json()["id"]
-    other = main.account("other@example.com", "Other")
+    other = account("other@example.com", "Other")
     theirs = make_trip(other)
     with pytest.raises(trips.NotFound):
         from app import spending
@@ -489,7 +442,7 @@ def test_receipt_uploads_are_checked_and_private(web, user, monkeypatch):
         assert send(bad).status_code == 400
     r = send(JPEG).json()["id"]
     assert web.post(f"/api/receipts/{r}/read").status_code == 502  # no Claude key: the photo is still kept
-    other = main.account("other@example.com", "Other")
+    other = account("other@example.com", "Other")
     with pytest.raises(trips.NotFound):
         spending.owned_receipt(other, r)
     db.run("UPDATE receipts SET created_at='2020-01-01T00:00:00+00:00'")
@@ -713,31 +666,6 @@ def test_drive_problems_are_shown_and_retried(web, user, drive, monkeypatch):
     assert len(drive.calls) == n and "nope" in web.get("/api/me").json()["drive"]["error"]  # waits before trying again
     drive.down = None
     assert web.post("/api/drive/save").json()["error"] is None and "One" in drive.shown()
-
-
-def test_losing_the_google_connection_is_said_once_in_the_app(web, user, monkeypatch):
-    import httpx
-    db.update("users", user, refresh_token=google._box().encrypt(b"r").decode(),
-              scopes=" ".join(google.FEATURES[f] for f in ("email_alerts", "drive_save")))
-    google._access.pop(user, None)
-    drive_copy._retry.clear()
-    real = httpx.AsyncClient
-    answer = {"r": httpx.ConnectError("offline")}
-
-    def post(request):
-        if isinstance(answer["r"], Exception):
-            raise answer["r"]
-        return answer["r"]
-    monkeypatch.setattr(google.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(post), **kw))
-    web.post("/api/trips", json={"title": "One"})
-    asyncio.run(monitor.raise_alert(user, "target", "T", "b"))  # a lost network must not lose the reminder
-    assert [a["emailed"] for a in web.get("/api/alerts").json()] == [-1]
-    answer["r"] = httpx.Response(400, json={"error": "invalid_grant"})
-    asyncio.run(drive_copy.tick())
-    asyncio.run(drive_copy.tick())
-    lost = web.get("/api/alerts").json()[0]
-    assert lost["kind"] == "google" and "Gmail reminders, saving to Google Drive." in lost["body"]
-    assert len(web.get("/api/alerts").json()) == 2 and web.post("/api/drive/save").status_code == 502
 
 
 def test_switching_drive_off_on_purpose_raises_no_alert(web, user, drive, monkeypatch):

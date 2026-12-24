@@ -9,13 +9,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import config, db, main
+from app.routes.account import account
 
 
 @pytest.fixture
 def user(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     db.init()
-    return main.account("demo@localhost", "Demo")
+    return account("demo@localhost", "Demo")
 
 
 @pytest.fixture
