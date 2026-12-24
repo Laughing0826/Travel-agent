@@ -7,11 +7,9 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import Field
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import agent, ai, config, db, drive_copy, flights, google, monitor, trips, workbook
-from .models import Strict
+from . import ai, config, db, drive_copy, flights, google, monitor, trips, workbook
 from .web import User, download
 from .routes import ROUTERS
 
@@ -81,27 +79,6 @@ async def xlsx(trip_id: int, user: User):
 async def save_to_drive(user: User):
     await drive_copy.save_all(user["id"], force=True)
     return drive_copy.status(user["id"])
-
-
-class Message(Strict):
-    text: str = Field(min_length=1, max_length=8000)
-
-
-@app.get("/api/chat")
-async def chat(user: User):
-    return agent.transcript(user["id"])
-
-
-@app.post("/api/chat")
-async def send_chat(data: Message, user: User):
-    agent.send(user["id"], data.text)
-    return agent.transcript(user["id"])
-
-
-@app.delete("/api/chat")
-async def clear_chat(user: User):
-    await agent.forget(user["id"])
-    return {}
 
 
 @app.get("/healthz")
