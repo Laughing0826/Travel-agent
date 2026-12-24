@@ -216,7 +216,7 @@ body:has(.map.full) { overflow: hidden; }
   .stop time { grid-column: 1 / -1; }
   .trips a { grid-template-columns: 1fr; }
   .finder { grid-template-columns: minmax(0, 1fr); }
-  .place { left: 0; right: 0; bottom: 0; width: auto; border-radius: 12px 12px 0 0; padding-bottom: max(1.25rem, env(safe-area-inset-bottom)); }
+  .place { left: .5rem; right: .5rem; bottom: 1.75rem; width: auto; }  /* the map credit below it must stay in view */
   #bar { gap: 0; } .brand { padding-bottom: 0; } #bar nav { width: 100%; order: 3; } #bar nav a { padding: .6rem .55rem; }
   #bar nav a:first-child { padding-left: 0; }
 }

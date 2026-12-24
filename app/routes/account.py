@@ -83,7 +83,7 @@ async def me(user: User):
     return {
         "name": user["name"], "email": user["email"], "lang": user["lang"], "demo": config.DEMO_MODE, "ai": ai.enabled(),
         "fares": flights.source(), "features": google.features(user),
-        "drive": drive_copy.status(user["id"]),
+        "drive": drive_copy.status(user["id"]), "find_places": bool(user["find_places"]),
         "home": config.HOME_AIRPORT, "currency": config.CURRENCY, "sites": config.HK_SITES,
         "check_hours": round(monitor.check_interval().total_seconds() / 3600, 1), "scan_hours": config.SCAN_HOURS,
         "lookups": [flights.used_quota("fares"), config.MONTHLY_SEARCH_LIMIT],

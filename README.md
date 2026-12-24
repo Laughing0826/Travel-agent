@@ -92,7 +92,7 @@ When a change reaches `main` and passes its checks on GitHub, Render restarts th
 - The Drive copy goes one way. The app replaces the sheet when the trip changes, so make changes in the app. Chats, alerts and settings aren't copied.
 - Deleting an expense also moves its photo to the Drive bin. Deleting a whole trip leaves its Drive folder alone.
 - PDFs can be up to 80 MB, other files up to 20 MB. From a PDF over 20 MB only the text is read, not the pictures.
-- The map finds places from their names, one a second, the first time you open it. The full name works best, in English or the local language. If a pin is wrong, open it and press **Move pin**. Anything it can't find is listed under the map for you to place.
+- The map finds places from their names, one a second, the first time you open it with place search turned on. The full name works best, in English or the local language. If a pin is wrong, open it and press **Move pin**. Anything it can't find is listed under the map for you to place.
 - From Google My Maps, only pins come across, not lines, shapes or photos. Google gives apps no direct way in, so it works with a file: in My Maps, open the map's menu and choose **Export to KML/KMZ**. If offered, leave out the "keep data up to date" option, because that file holds only a link.
 - Type a city such as Tokyo or 大阪 for a time zone or airport. For less common places, use an airport code.
 - Expenses in another currency use the exchange rate you type in; the app remembers the last one for that trip. Planned costs in other currencies aren't converted.
@@ -104,15 +104,16 @@ When a change reaches `main` and passes its checks on GitHub, Render restarts th
 - Receipt photos are shrunk in your browser, which also removes hidden location details, and are kept in the same SQLite file. Only you can open them.
 - Documents you import, receipt photos, fare details, and what you tell the assistant are sent to Anthropic. The assistant runs on Claude Managed Agents, a beta service that keeps the chat until you press Delete chat.
 - Routes and dates are sent to SerpApi.
-- When you open a trip's map, its place names are sent to OpenStreetMap to find them, without your name or your account. Items with no place send their title, if they're a hotel or an activity. With Claude switched on, the names it can't find go to Anthropic too. Your browser loads the map pictures straight from OpenStreetMap.
+- Place search on the map is off until you turn it on. Then, when you open a trip's map, its place names are sent to OpenStreetMap to find them, without your name or your account. Items with no place send their title, if they're a hotel or an activity. With Claude switched on, the names it can't find go to Anthropic too. Your browser loads the map pictures straight from OpenStreetMap.
 - If you turn on saving to Drive, trips, expenses and receipt photos are copied to the Drive of the account you sign in with. Anyone you share that folder with can see them.
 
 ## Map service rules
 
-The map uses OpenStreetMap's free public servers, which are run on donations. Read their [place search policy](https://operations.osmfoundation.org/policies/nominatim/) and [map picture policy](https://operations.osmfoundation.org/policies/tiles/) before you change how the map works. The app is built to stay within them for one household:
+The map uses OpenStreetMap's free public servers, which are run on donations. Finding places by name is off until you choose to turn it on, because you, as the person running the app, are responsible for how it is used. Read their [place search policy](https://operations.osmfoundation.org/policies/nominatim/) first, and the [map picture policy](https://operations.osmfoundation.org/policies/tiles/) before you change how the map works. The app is built to stay within them for one household:
 
 - At most one place search a second for the whole app, never while you type, and every answer is kept so it isn't asked again.
 - The app names itself in each search, and the credit to OpenStreetMap stays on the map.
+- They can change the rules or stop the service at any time. To switch to another one, change `GEOCODE_URL` or `TILE_URL`; no new code is needed.
 - No bulk searches, and no downloading maps for offline use.
 
 If many people will use your copy, set `GEOCODE_URL` and `TILE_URL` to a provider made for that.

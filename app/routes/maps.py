@@ -3,7 +3,7 @@ from fastapi import APIRouter
 from fastapi.responses import Response
 from pydantic import Field
 
-from .. import maps, trips
+from .. import db, maps, trips
 from ..models import Strict
 from ..web import User, download
 
@@ -34,6 +34,16 @@ class Spot(Strict):
 @router.put("/api/items/{item_id}/pin")
 async def move_pin(item_id: int, data: Spot, user: User):
     maps.set_pin(user["id"], item_id, data.lat, data.lon)
+    return {}
+
+
+class FindPlaces(Strict):
+    on: bool
+
+
+@router.put("/api/places/search")
+async def allow_search(data: FindPlaces, user: User):
+    db.update("users", user["id"], find_places=int(data.on))
     return {}
 
 

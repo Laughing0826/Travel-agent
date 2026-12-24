@@ -92,6 +92,10 @@ export default {
   "It can read and change your trips and fare watches. It can't book, pay, delete or email. For example:": "佢可以睇同改你嘅旅程同機票監察，但唔可以訂票、付款、刪除或者寄電郵。例如：",
   "Which nights in my next trip have no hotel?": "我下個旅程邊幾晚未有酒店？", "Watch Hong Kong to Osaka for Easter, direct only, alert me under HK$2,500": "幫我留意復活節香港去大阪嘅直航機票，低過 HK$2,500 就通知我", "Is now a good time to buy my Tokyo flight?": "幫我睇下去東京嘅機票而家抵唔抵買",
   // map
+  "Trip map": "旅程地圖", "Find places by name": "用名稱搵地點", "Turn on place search": "開啟地點搜尋", "Turn off": "關閉功能", "Not now": "遲啲先", "Place search is on": "地點搜尋已開啟", "Place search is off": "地點搜尋未開啟",
+  "The app can find the places in your plans with OpenStreetMap's free search. It sends place names, without your name or account.": "程式可以用 OpenStreetMap 嘅免費搜尋，搵出你行程入面嘅地點。佢只會傳送地點名稱，唔會傳送你嘅名或者帳戶。",
+  "The search runs on donated servers, so it has rules: at most one search a second for the whole app, no bulk searching, and access can be withdrawn. The app keeps to them and saves every answer.": "呢個搜尋靠捐贈嘅伺服器運作，所以有規則：成個程式每秒最多搵一次、唔可以大量搜尋，而且對方可以隨時停止服務。程式會跟足規則，並且記低每個結果。",
+  "Read the rules": "睇規則", "Without it, you can still put pins in by tapping the map. You can turn it on later in Settings.": "唔開都可以自己撳地圖放圖釘。之後可以喺「設定」開啟。", "Report a mistake on the map": "回報地圖錯誤",
   "Map": "地圖", "Legend": "圖例", "Full screen": "全螢幕", "All days": "全部日子", "Find a place": "搵地點", "Search": "搜尋", "No pins yet.": "未有地點。",
   "Not on the map ({n})": "未放上地圖（{n}）", "These have no place the app could find. Put the pin in yourself, or edit the item and give the place's full name.": "呢啲項目搵唔到地點。你可以自己喺地圖放圖釘，或者編輯項目，寫低地點全名。",
   "Place on map": "放上地圖", "Place {x} on the map": "將 {x} 放上地圖", "Directions": "路線", "Directions for the day": "當日路線", "Directions for the first {n} stops": "頭 {n} 個地點嘅路線",

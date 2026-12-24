@@ -19,7 +19,7 @@ PLACES = {"fushimi inari": (34.9671, 135.7727), "kinkaku-ji": (35.0394, 135.7292
 
 
 @pytest.fixture
-def osm(monkeypatch):
+def osm(web, monkeypatch):
     """Stands in for OpenStreetMap's search."""
     asked, state, real = [], SimpleNamespace(status=200), httpx.AsyncClient
 
@@ -33,6 +33,7 @@ def osm(monkeypatch):
     monkeypatch.setattr(maps.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(answer), **kw))
     monkeypatch.setattr(maps, "PAUSE", 0)
     monkeypatch.setattr(maps, "_claude_off", 0.0)
+    db.run("UPDATE users SET find_places=1")
     return SimpleNamespace(asked=asked, state=state)
 
 
@@ -62,6 +63,22 @@ def test_places_are_found_once_and_the_plan_stays_private(web, osm):
     assert not any("secret" in q or "gates" in q or "@" in q or "@" in who for q, who in osm.asked)
     db.run("UPDATE geocodes SET looked_at='2020-01-01T00:00:00+00:00'")
     assert web.get(f"/api/trips/{t}/map").json()["pending"] == 1  # only what wasn't there is asked again
+
+
+def test_nothing_is_searched_until_someone_turns_it_on(web, osm):
+    t, (i,) = trip(web, {"location": "Fushimi Inari"})
+    web.put("/api/places/search", json={"on": False})
+    m = web.get(f"/api/trips/{t}/map").json()
+    assert (m["searching"], m["pending"], m["missing"]) == (False, 0, [i]) and web.get("/api/me").json()["find_places"] is False
+    for r in (web.post(f"/api/trips/{t}/map/find"), web.post("/api/places/search", json={"trip_id": t, "text": "Central"})):
+        assert r.status_code == 502 and "Turn on" in r.json()["detail"]
+    assert osm.asked == []
+    web.put("/api/places/search", json={"on": True})
+    assert len(find_all(web, t)["pins"]) == 1
+
+
+def test_a_new_person_starts_with_place_search_off(user):
+    assert db.one("SELECT find_places FROM users WHERE id=?", user)["find_places"] == 0
 
 
 def test_the_match_near_the_trip_wins_and_far_ones_are_refused(web, osm):
@@ -118,7 +135,7 @@ def test_a_busy_map_service_is_said_and_tried_again(web, osm):
     assert len(find_all(web, t)["pins"]) == 1
 
 
-def test_searches_are_spaced_out(user, osm, monkeypatch):
+def test_searches_are_spaced_out(osm, monkeypatch):
     import time
     monkeypatch.setattr(maps, "PAUSE", 0.15)
 

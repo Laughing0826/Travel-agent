@@ -113,8 +113,18 @@ async def _lookup(query: str) -> list[dict]:
         return found
 
 
+def _is_on(user_id: int) -> bool:
+    return bool(db.one("SELECT find_places FROM users WHERE id=?", user_id)["find_places"])
+
+
+def _must_be_on(user_id: int) -> None:
+    if not _is_on(user_id):
+        raise MapError(tr("Turn on place search first."))
+
+
 async def search(user_id: int, trip_id: int, query: str) -> list[dict]:
     trip = trips.owned_trip(user_id, trip_id)
+    _must_be_on(user_id)
     if at := _coordinates(query):
         return [at | {"name": "", "label": ""}]
     finder, found = _Finder(trip), await _lookup(query)
@@ -186,18 +196,18 @@ class _Finder:
 
 def of_trip(user_id: int, trip_id: int) -> dict:
     trip = trips.owned_trip(user_id, trip_id)
-    items, finder = trips.trip_items(trip_id), _Finder(trip)
+    items, finder, on = trips.trip_items(trip_id), _Finder(trip), _is_on(user_id)
     pins, legs, missing, pending = [], [], [], 0
     for item in items:
         spots, todo = finder.place(item)
         pins += [{"item_id": item["id"], "lat": p["lat"], "lon": p["lon"], "code": p.get("code")} for p in spots]
         legs += [{"item_id": item["id"], "points": [[a["lat"], a["lon"]], [b["lat"], b["lon"]]]}
                  for a, b in zip(spots, spots[1:])]
-        if todo:
+        if todo and on:
             pending += 1
         elif not spots:
             missing.append(item["id"])
-    return {"trip": trip, "items": items, "pins": pins, "legs": legs, "missing": missing, "pending": pending,
+    return {"trip": trip, "items": items, "pins": pins, "legs": legs, "missing": missing, "pending": pending, "searching": on,
             "centre": [finder.centres[0]["lat"], finder.centres[0]["lon"]] if finder.centres else None,
             "tiles": config.TILE_URL}
 
@@ -206,6 +216,7 @@ async def find_next(user_id: int, trip_id: int) -> dict:
     """Do one lookup, so an open map can show pins as they're found."""
     global _claude_off
     trip = trips.owned_trip(user_id, trip_id)
+    _must_be_on(user_id)
     finder = _Finder(trip)
     todo = [(item, finder.place(item)[1]) for item in trips.trip_items(trip_id)]
     query = next((q for _, q in todo if q and q != ASK_CLAUDE), None)

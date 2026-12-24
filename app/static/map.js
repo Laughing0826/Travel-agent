@@ -1,5 +1,5 @@
 // The trip map: pins by type, a card for each, a legend, search and tap-to-place. Drawn with Leaflet (BSD-2-Clause).
-import { act, api, cap, h, nice, span, sv, toast } from "./core.js";
+import { act, api, cap, h, me, nice, span, sv, toast } from "./core.js";
 import { commas, T } from "./language.js";
 import { itemForm, tripTabs } from "./trips.js";
 
@@ -23,7 +23,20 @@ function pinIcon(kind) {
 }
 const mapsTo = p => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}`;
 const away = (href, label, cls = "button") => h("a", { class: cls, href, target: "_blank", rel: "noopener noreferrer" }, label);
+const RULES = "https://operations.osmfoundation.org/policies/nominatim/";
+const allow = async on => { await api("PUT", "/api/places/search", { on }); me.find_places = on; };
+const about = () => [h("p", { class: "soft" }, T("The app can find the places in your plans with OpenStreetMap's free search. It sends place names, without your name or account.")),
+  h("p", { class: "soft" }, T("The search runs on donated servers, so it has rules: at most one search a second for the whole app, no bulk searching, and access can be withdrawn. The app keeps to them and saves every answer."), " ", h("a", { href: RULES, target: "_blank", rel: "noopener noreferrer" }, T("Read the rules")))];
+let later = false;  // "Not now" lasts until the app is opened again
 let seen = { id: null };  // where each visit left the map: day, hidden types and view
+
+export function mapSettings() {
+  const part = h("section", { class: "sheet stack" }), draw = () => part.replaceChildren(h("h2", {}, T("Trip map")), ...about(),
+    h("div", { class: "row" }, h("strong", {}, me.find_places ? T("Place search is on") : T("Place search is off")), act(me.find_places ? T("Turn off") : T("Turn on place search"), async () => { await allow(!me.find_places); draw(); })),
+    h("p", { class: "small" }, h("a", { href: "https://www.openstreetmap.org/fixthemap", target: "_blank", rel: "noopener noreferrer" }, T("Report a mistake on the map"))));
+  draw();
+  return part;
+}
 
 export async function mapPage(id) {
   if (!document.getElementById("leaflet")) document.head.append(h("link", { id: "leaflet", rel: "stylesheet", href: "/static/leaflet/leaflet.css" }));
@@ -61,6 +74,9 @@ export async function mapPage(id) {
     return k;
   }
   function paint() {
+    search.hidden = !m.searching; ask.hidden = m.searching || later;
+    if (!m.searching && !ask.firstChild) ask.append(h("h2", {}, T("Find places by name")), ...about(), h("div", { class: "row" }, act(T("Turn on place search"), async () => { await allow(true); await reload(); }, { class: "main" }), h("button", { type: "button", onclick: () => { later = true; paint(); } }, T("Not now"))),
+      h("p", { class: "small soft" }, T("Without it, you can still put pins in by tapping the map. You can turn it on later in Settings.")));
     const kinds = Object.keys(PINS).map(k => [k, new Set(m.pins.map(p => byId(p.item_id)).filter(i => i?.kind === k)).size]).filter(x => x[1]);
     legend.replaceChildren(...kinds.map(([k, n]) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: !seen.off.has(k),
       onchange: e => { e.target.checked ? seen.off.delete(k) : seen.off.add(k); shut(); paint(); } }), pinIcon(k), h("span", {}, T(cap(k))), h("span", { class: "soft" }, String(n)))));
@@ -86,6 +102,7 @@ export async function mapPage(id) {
     const first = s => s.here.map(x => x[0].kind).sort((a, b) => FIRST.indexOf(a) - FIRST.indexOf(b))[0];
     for (const s of spots()) marker(s.lat, s.lon, first(s), commas(s.here.map(([i, p]) => named(i, p))), () => open(s), s.here.length).addTo(layer);
   }
+  const ask = h("section", { class: "sheet stack", hidden: true });
   function fit() {
     if (!map) return;
     const all = spots(), ground = all.filter(s => s.here.some(x => x[0].kind !== "flight")), use = ground.length ? ground : all;
@@ -101,7 +118,7 @@ export async function mapPage(id) {
   function show(p, ...kids) {
     card.replaceChildren(h("button", { type: "button", class: "quiet close", "aria-label": T("Close"), onclick: shut }, "✕"), ...kids.flat());
     card.hidden = false; card.scrollTop = 0; card.focus({ preventScroll: true });
-    map.panInside([p.lat, p.lon], { paddingTopLeft: [30, 60], paddingBottomRight: [30, innerWidth < 832 ? card.offsetHeight + 30 : 60] });
+    map.panInside([p.lat, p.lon], { paddingTopLeft: [30, 60], paddingBottomRight: [30, innerWidth < 832 ? canvas.getBoundingClientRect().bottom - card.getBoundingClientRect().top + 30 : 60] });
   }
   function open(s) {
     extra.clearLayers();
@@ -161,7 +178,7 @@ export async function mapPage(id) {
     L.control.zoom({ position: "bottomright", zoomInTitle: T("Zoom in"), zoomOutTitle: T("Zoom out") }).addTo(map);
     map.attributionControl.setPrefix(false);
     // OpenStreetMap asks to be told which site its maps are shown on, so tiles, unlike the rest of the app, send that.
-    L.tileLayer(m.tiles, { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin", attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
+    L.tileLayer(m.tiles, { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin", attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }).addTo(map);
     L.control.scale({ imperial: false }).addTo(map);
     layer = L.layerGroup().addTo(map); extra = L.layerGroup().addTo(map);
     seen.at ? map.setView(...seen.at) : fit();
@@ -173,7 +190,7 @@ export async function mapPage(id) {
   paint();
 
   return [h("div", { class: "head" }, h("div", {}, h("h1", {}, m.trip.title), h("p", { class: "soft" }, commas([m.trip.destination, span(m.trip)])), tripTabs(id, "map"))),
-    h("div", { class: "stack" }, h("div", { class: "finder" }, search, days, results), box, status,
+    h("div", { class: "stack" }, ask, h("div", { class: "finder" }, search, days, results), box, status,
       h("div", { class: "row" }, act(T("Add a pin"), () => aim(null), { class: "main" }), dayLink), missing,
       h("section", { class: "sheet stack" }, h("h2", {}, T("Google My Maps")),
         h("p", { class: "soft" }, T("Move a map either way. In My Maps, choose Import to open the file from here, or Export to KML/KMZ in the map's menu to make one for this app.")),
