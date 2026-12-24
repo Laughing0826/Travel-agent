@@ -53,3 +53,9 @@ def test_address_comes_from_the_host(env, expected):
     out = subprocess.run([sys.executable, "-c", "from app import config; print(config.BASE_URL)"],
                          env=clean | {"BASE_URL": ""} | env, capture_output=True, text=True, check=True)
     assert out.stdout.strip() == expected
+
+
+@pytest.mark.parametrize("typed, key", [("later", ""), (" Later ", ""), ("", ""), (" abc123 ", "abc123")])
+def test_a_key_can_be_left_for_later(monkeypatch, typed, key):
+    monkeypatch.setenv("SERPAPI_KEY", typed)
+    assert config._secret("SERPAPI_KEY") == key
