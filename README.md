@@ -16,6 +16,7 @@ A personal travel agent that you sign in to with Google. It keeps the plan for e
 - **Receipt photos.** Take a photo of a receipt in any language. Claude fills in the shop, amount, currency, date and category; you check it and save. The photo stays with the expense. You can also add a photo to an expense you saved earlier; its details stay as they are.
 - **Assistant.** Ask about your trips, spending and fares in either language, or tell it "I paid ¥3,000 for lunch, split with Alex". It can change plans and fare watches and add expenses. It can't book, pay, delete or email.
 - **Copy in your Google Drive.** Turn it on once, and each trip gets its own folder with a Google Sheet (plan, spending, who owes whom, checklist, fares) and the receipt photos, updated within a minute of a change. You can also download a trip as an Excel file.
+- **On every device.** A website on a laptop or desktop, and an app on an iPhone or iPad: in Safari, tap Share, then **Add to Home Screen**. It then opens full screen with its own icon and tab bar.
 - **Calendar.** Add a trip to Google Calendar, or download an `.ics` file.
 
 [How it compares with other travel apps, and what could come next](docs/app-review.md)
@@ -80,7 +81,7 @@ Fares are only checked while the app is running, so use a computer or server tha
 1. In the [Render dashboard](https://dashboard.render.com/), choose **New > Blueprint**, connect this repository and pick `main`.
 2. Fill in the values it asks for: your Google address, the Google client ID and secret, and the SerpApi and Claude keys. For either of the last two, you can type `later` and add the real key afterwards under **Environment**.
 3. When it's running, copy its address, such as `https://travel-agent-xxxx.onrender.com`. In your Google client, add that address followed by `/auth/callback` as another redirect URI.
-4. Open the address and sign in.
+4. On a laptop or desktop, open the address and sign in. On an iPhone or iPad, open it in Safari, tap Share, then **Add to Home Screen**, and sign in from the new icon: it keeps its own sign-in, separate from Safari.
 
 When a change reaches `main` and passes its checks on GitHub, Render restarts the app with it. Trips and receipts are kept. If you use your own domain, set `BASE_URL` to it and add its redirect URI too.
 
@@ -94,7 +95,7 @@ When a change reaches `main` and passes its checks on GitHub, Render restarts th
 - PDFs can be up to 80 MB, other files up to 20 MB. From a PDF over 20 MB only the text is read, not the pictures.
 - The map finds places from their names, one a second, the first time you open it with place search turned on. The full name works best, in English or the local language. If a pin is wrong, open it and press **Move pin**. Anything it can't find is listed under the map for you to place.
 - To show your own Google map with a trip, first share it in My Maps so that anyone with the link can view it. Anyone who has that link can then see it. The link must contain `google.com/maps/d/`; short links don't work, so open one first and copy the address.
-- From a Google My Maps file, only pins come across, not lines, shapes or photos. Google gives apps no direct way in, so it works with a file: in My Maps, open the map's menu and choose **Export to KML/KMZ**. If offered, leave out the "keep data up to date" option, because that file holds only a link.
+- From a Google My Maps file, only pins come across, not lines, shapes or photos. Google gives apps no direct way to read the pins, so it works with a file: in My Maps, open the map's menu and choose **Export to KML/KMZ**. If offered, leave out the "keep data up to date" option, because that file holds only a link.
 - Type a city such as Tokyo or 大阪 for a time zone or airport. For less common places, use an airport code.
 - Expenses in another currency use the exchange rate you type in; the app remembers the last one for that trip. Planned costs in other currencies aren't converted.
 - Travellers you add for splitting costs are just names. They don't get an account or see the trip.
@@ -133,6 +134,7 @@ If many people will use your copy, set `GEOCODE_URL` and `TILE_URL` to a provide
 | Google sign-in and permissions, settings | `feature/google-account` | `google.py`, `routes/account.py` | `settings.js` | `test_account.py` |
 | AI fare monitor, Hong Kong sites | `feature/fare-monitor` | `monitor.py`, `flights.py`, `routes/fares.py`, `ai.py` (scan, advice) | `fares.js` | `test_fares.py` |
 | Trip plans, checks, checklist, calendar | `feature/trip-plans` | `trips.py`, `places.py`, `calendar_file.py`, `routes/trips.py` | `trips.js` | `test_trips.py` |
+| App on iPhone and iPad, website on computers | `feature/home-screen-app` | | `device.js`, `manifest.webmanifest`, icons | `test_home_screen.py` |
 | Trip map, Google My Maps files | `feature/trip-map` | `maps.py`, `routes/maps.py`, `ai.py` (place names) | `map.js`, `leaflet/` | `test_maps.py` |
 | Importing a plan | `feature/plan-import` | `routes/importing.py`, `ai.py` (reading plans) | `importing.js` | `test_importing.py` |
 | Trip spending and receipt photos | `feature/spending` | `spending.py`, `routes/spending.py`, `ai.py` (reading receipts) | `spending.js` | `test_spending.py` |

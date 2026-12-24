@@ -91,6 +91,6 @@ export async function tripPage(id) {
         me.features.calendar && act(T("Add to Google Calendar"), async () => { const r = await api("POST", `${base}/calendar`);
           toast(sentences([T("Calendar: {a} added, {b} updated.", { a: r.created, b: r.updated }), r.skipped && T("{n} without a date left out.", { n: r.skipped })])); }, { busy: T("Adding…") }),
         safe(t.drive_url) && h("a", { class: "button", href: t.drive_url, target: "_blank", rel: "noopener noreferrer" }, T("Open in Google Drive")),
-        h("a", { class: "button", href: `${base}/trip.xlsx` }, T("Download as Excel")), h("a", { class: "button", href: `${base}/trip.ics` }, T("Download calendar file")), act(T("Print"), () => window.print())),
+        h("a", { class: "button", href: `${base}/trip.xlsx`, download: true }, T("Download as Excel")), h("a", { class: "button", href: `${base}/trip.ics`, download: true }, T("Download calendar file")), act(T("Print"), () => window.print())),
         !me.features.calendar && !me.demo && h("p", { class: "small soft" }, h("a", { href: "#/settings" }, T("Connect Google Calendar")), " ", T("to add the plan in one press.")))))];
 }

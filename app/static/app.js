@@ -1,6 +1,7 @@
 // Starts the app: the sign-in page, the top bar and which page to show.
 import { lang, T, useLang } from "./language.js";
 import { api, h, me, setMe, shell, view } from "./core.js";
+import { installTip } from "./device.js";
 import { langPicker } from "./language-picker.js";
 import { assistantPage } from "./assistant.js";
 import { faresPage } from "./fares.js";
@@ -25,7 +26,7 @@ function welcome() {
       h("div", { class: "stop booked" }, h("p", {}, T("Bring in the plans you've already made"))),
       h("div", { class: "stop booked" }, h("p", {}, T("Watch fares from Hong Kong, day and night"))),
       h("div", { class: "stop" }, h("p", {}, T("Hear about it when the price is right"))))),
-    h("div", {}, h("a", { class: "button main", href: "/auth/login" }, T("Sign in with Google")))));
+    h("div", {}, h("a", { class: "button main", href: "/auth/login" }, T("Sign in with Google"))), installTip() || ""));
 }
 
 setInterval(peek, 60000);

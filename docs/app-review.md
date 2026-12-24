@@ -23,6 +23,7 @@ No single app here covers fares from Hong Kong, local promotions and the trip pl
 | Import from booking emails and documents | TripIt |
 | Keep watching the fare after booking | TripIt |
 | Budget and checklist | Wanderlog |
+| App on iPhone and iPad, website on computers | TripIt, Wanderlog |
 | Trip on a map, with each day's route | Wanderlog, Google My Maps |
 | Shared expenses, balances and settling up | Tricount, Wanderlog |
 | Receipt photos that fill in the expense | Added here |
@@ -38,6 +39,6 @@ No single app here covers fares from Hong Kong, local promotions and the trip pl
 1. **Flexible dates.** Compare the days around your dates. Often the biggest saving, but it uses many more fare lookups.
 2. **Live flight status.** Delay, gate and cancellation alerts on the day. Needs a paid flight data service.
 3. **Share a trip.** Let family or colleagues open the plan and add their own expenses.
-4. **Install on a phone and work offline.** So the plan opens on the plane or without roaming.
+4. **Work offline.** So the plan opens on the plane or without roaming. The app can already be installed, but needs a connection.
 5. **Documents for each trip.** Tickets, insurance and passport copies in one place. Needs stronger protection than the app has now.
 6. **Live exchange rates.** Look up the rate for the day of each expense.

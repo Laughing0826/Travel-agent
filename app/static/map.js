@@ -241,5 +241,5 @@ export async function mapPage(id) {
           : [h("p", { class: "soft" }, T("Show your own Google map here. In My Maps, share the map so that anyone with the link can view it, then copy the link and paste it below.")),
             h("form", { class: "row", onsubmit: async e => { e.preventDefault(); try { await save(link.value); window.scrollTo(0, 0); } catch (x) { toast(x.message); } } }, link, h("button", { class: "main" }, T("Show my map")))],
         h("p", { class: "soft" }, T("Or move the pins as a file. In My Maps, choose Import to open the file from here, or Export to KML/KMZ in the map's menu to make one for this app.")),
-        h("div", { class: "row" }, h("a", { class: "button", href: `${base}/trip.kml` }, T("Download for My Maps")), h("a", { class: "button", href: `#/import/${id}` }, T("Import from My Maps")))))];
+        h("div", { class: "row" }, h("a", { class: "button", href: `${base}/trip.kml`, download: true }, T("Download for My Maps")), h("a", { class: "button", href: `#/import/${id}` }, T("Import from My Maps")))))];
 }

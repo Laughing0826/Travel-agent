@@ -91,6 +91,9 @@ export default {
   "Add ANTHROPIC_API_KEY to the app's settings (Environment on Render) to use the assistant.": "請喺程式設定（Render 嘅 Environment）加入 ANTHROPIC_API_KEY，先可以用助手。",
   "It can read and change your trips and fare watches. It can't book, pay, delete or email. For example:": "佢可以睇同改你嘅旅程同機票監察，但唔可以訂票、付款、刪除或者寄電郵。例如：",
   "Which nights in my next trip have no hotel?": "我下個旅程邊幾晚未有酒店？", "Watch Hong Kong to Osaka for Easter, direct only, alert me under HK$2,500": "幫我留意復活節香港去大阪嘅直航機票，低過 HK$2,500 就通知我", "Is now a good time to buy my Tokyo flight?": "幫我睇下去東京嘅機票而家抵唔抵買",
+  // the app on a phone
+  "Use it as an app": "當 App 咁用", "In Safari, tap Share, then Add to Home Screen. Open the app from its new icon and sign in there.": "喺 Safari 撳「分享」，再揀「加入主畫面」。之後由新圖示打開，喺嗰度登入。",
+  "Save or share": "儲存或者分享", "This device can't save that file from the app. Open the website in Safari to download it.": "呢部機唔可以由 App 儲存呢個檔案。請用 Safari 打開網站下載。",
   // map
   "Trip map": "旅程地圖", "Find places by name": "用名稱搵地點", "Turn on place search": "開啟地點搜尋", "Turn off": "關閉功能", "Not now": "遲啲先", "Place search is on": "地點搜尋已開啟", "Place search is off": "地點搜尋未開啟",
   "The app can find the places in your plans with OpenStreetMap's free search. It sends place names, without your name or account.": "程式可以用 OpenStreetMap 嘅免費搜尋，搵出你行程入面嘅地點。佢只會傳送地點名稱，唔會傳送你嘅名或者帳戶。",
