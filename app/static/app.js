@@ -1,32 +1,8 @@
 // Starts the app: the sign-in page, the top bar and which page to show.
-import YUE from "./yue.js";
+import { commas, lang, sentences, T, useLang } from "./language.js";
 import { act, api, cap, cash, confirmBox, F, form, h, linked, me, money, nice, render, route, safe, setMe, shell,
   span, sv, toast, view, when } from "./core.js";
-
-const LANGS = [["en", "English"], ["yue", "廣東話"]];
-export let lang = localStorage.getItem("lang") || (/^(zh|yue)/i.test(navigator.language) ? "yue" : "en");
-export const T = (text, v = {}) => (lang === "yue" && YUE[text] || text).replace(/{(\w+)}/g, (_, k) => v[k]);
-const commas = parts => parts.filter(Boolean).join(lang === "yue" ? "，" : ", ");
-const sentences = parts => parts.filter(Boolean).join(lang === "yue" ? "" : " ");
-export const locale = () => lang === "yue" ? "zh-HK" : "en-GB";
-
-function langPicker() {
-  return h("div", { class: "langs", role: "group", "aria-label": "Language / 語言" }, LANGS.map(([code, name]) =>
-    h("button", { type: "button", lang: code === "yue" ? "yue-Hant-HK" : "en", "aria-pressed": String(code === lang), onclick: () => setLang(code).catch(e => toast(e.message)) }, name)));
-}
-
-async function setLang(code) {
-  if (me) await api("PUT", "/api/language", { lang: code });
-  useLang(code);
-  me ? render() : shell.welcome();
-}
-
-function useLang(code) {
-  lang = code; localStorage.setItem("lang", code);
-  document.documentElement.lang = code === "yue" ? "yue-Hant-HK" : "en";
-  document.title = T("Travel agent");
-  for (const el of document.querySelectorAll("[data-t]")) el.textContent = T(el.dataset.t);
-}
+import { langPicker } from "./language-picker.js";
 
 function welcome() {
   document.getElementById("bar").hidden = true;
