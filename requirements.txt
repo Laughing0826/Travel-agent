@@ -1,5 +1,7 @@
+airportsdata==20261207
 anthropic==2.25.0
 cryptography==51.0.1
+defusedxml==0.7.1
 fastapi==0.168.4
 httpx==0.29.0
 itsdangerous==2.2.0

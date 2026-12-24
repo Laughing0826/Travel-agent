@@ -1,8 +1,10 @@
 """Importing a plan: read, show, then save."""
+import asyncio
+
 from fastapi import APIRouter, File, UploadFile
 from pydantic import Field
 
-from .. import ai, google, monitor, trips
+from .. import ai, google, maps, monitor, trips
 from ..i18n import tr
 from ..models import Draft, Strict
 from ..web import User
@@ -13,7 +15,7 @@ router = APIRouter()
 async def _read(name: str, data: bytes) -> dict:
     if len(data) > google.MAX_FILE:
         raise ValueError(tr("That file is over 80 MB. Compress it, or import only the itinerary pages."))
-    draft, questions = await ai.read_plan(name, data)
+    draft, questions = await asyncio.to_thread(maps.read_kml, name, data) or await ai.read_plan(name, data)
     return {"draft": draft.model_dump(), "questions": questions}
 
 

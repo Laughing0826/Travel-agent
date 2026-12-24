@@ -5,7 +5,7 @@ from pydantic import Field
 
 from .. import calendar_file, db, drive_copy, google, spending, trips
 from ..i18n import tr
-from ..models import ItemIn, Strict, TripIn
+from ..models import ItemIn, PlacedItem, Strict, TripIn
 from ..web import User
 
 router = APIRouter()
@@ -51,7 +51,7 @@ async def delete_trip(trip_id: int, user: User):
 
 
 @router.post("/api/trips/{trip_id}/items")
-async def new_item(trip_id: int, data: ItemIn, user: User):
+async def new_item(trip_id: int, data: PlacedItem, user: User):
     return {"id": trips.add_item(user["id"], trip_id, data)}
 
 

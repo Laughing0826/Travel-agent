@@ -96,6 +96,14 @@ class ItemIn(Strict):
         return self
 
 
+class PlacedItem(ItemIn):
+    """An imported item that already has its spot on a map."""
+    lat: Optional[float] = Field(None, ge=-90, le=90)
+    lon: Optional[float] = Field(None, ge=-180, le=180)
+
+
+KIND_NAMES = {"flight": "Flight", "hotel": "Hotel", "transport": "Transport", "food": "Food", "activity": "Activity",
+              "shopping": "Shopping", "fees": "Tax and fees", "meeting": "Meeting", "other": "Other"}
 Category = Literal["flight", "hotel", "transport", "food", "activity", "shopping", "fees", "other"]
 Paid = Annotated[float, Field(gt=0, le=1e9)]
 Rate = Annotated[float, Field(gt=0, le=1e6, description="How much one unit of `currency` is worth in the trip's currency")]
@@ -170,6 +178,6 @@ class WatchChange(Strict):
 class Draft(Strict):
     """A plan read from a document, waiting for the user's yes."""
     trip: TripIn
-    items: list[ItemIn] = Field(default_factory=list, max_length=400)
+    items: list[PlacedItem] = Field(default_factory=list, max_length=400)
     watches: list[WatchIn] = Field(default_factory=list, max_length=6)
     checklist: list[str] = Field(default_factory=list, max_length=60)

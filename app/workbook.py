@@ -7,11 +7,10 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
-from . import db, monitor, spending, trips
+from . import db, maps, monitor, spending, trips
 from .i18n import tr
+from .models import KIND_NAMES
 
-CATEGORY = {"flight": "Flight", "hotel": "Hotel", "transport": "Transport", "food": "Food", "activity": "Activity",
-            "shopping": "Shopping", "fees": "Tax and fees", "meeting": "Meeting", "other": "Other"}
 KIND = {"expense": "Expense", "income": "Income", "transfer": "Transfer"}
 
 
@@ -27,15 +26,17 @@ def tabs(user_id: int, trip_id: int) -> list[tuple[str, list[list]]]:
              [tr("Budget"), t["budget"]], [tr("Planned costs in {cur}", cur=cur), t["spend"]["planned"]],
              [tr("Total spent"), s["total"]], [tr("My share"), s["mine"]], [tr("Notes"), t["notes"]], [],
              [tr("The travel app replaces this sheet when the trip changes. Make changes in the app, not here.")]]
+    at = {p["item_id"]: (p["lat"], p["lon"]) for p in reversed(maps.of_trip(user_id, trip_id)["pins"])}
     plan = [[tr(x) for x in ("Date", "Starts", "Ends on", "Ends", "Type", "What", "Place", "Cost", "Currency", "Booked",
-                             "Booking reference", "Details")]]
-    plan += [[i["day"], i["start_time"], i["end_day"], i["end_time"], tr(CATEGORY[i["kind"]]), i["title"], i["location"],
-              i["cost"], (i["currency"] or cur) if i["cost"] else None, yes(i["booked"]), i["confirmation"], i["details"]]
+                             "Booking reference", "Details", "Latitude", "Longitude")]]
+    plan += [[i["day"], i["start_time"], i["end_day"], i["end_time"], tr(KIND_NAMES[i["kind"]]), i["title"], i["location"],
+              i["cost"], (i["currency"] or cur) if i["cost"] else None, yes(i["booked"]), i["confirmation"], i["details"],
+              *at.get(i["id"], (None, None))]
              for i in t["items"]]
     paid = [[tr(x) for x in ("Date", "Type", "What", "Category", "Amount", "Currency", "Exchange rate")]
             + [tr("Value in {cur}", cur=cur), tr("Paid by"), tr("Paid to"), tr("Receipt photo")]
             + [tr("{name}'s share", name=n) for n in names.values()]]
-    paid += [[e["day"], tr(KIND[e["kind"]]), e["title"], None if e["kind"] == "transfer" else tr(CATEGORY[e["category"]]),
+    paid += [[e["day"], tr(KIND[e["kind"]]), e["title"], None if e["kind"] == "transfer" else tr(KIND_NAMES[e["category"]]),
               e["amount"], e["currency"], e["rate"], e["value"], names[e["payer_id"]], names.get(e["to_id"]),
               yes(e["receipt_id"])] + [None if e["kind"] == "transfer" else e["parts"].get(p, 0) for p in names]
              for e in reversed(s["expenses"])]
@@ -82,7 +83,7 @@ def build(content: list[tuple[str, list[list]]]) -> bytes:
                 else:
                     cell.value = v
                     if v is not None:
-                        cell.number_format = "#,##0.####" if v % 1 else "#,##0"
+                        cell.number_format = "#,##0.######" if v % 1 else "#,##0"
                 if (c == 1 and len(row) > 1) if about else r == 1:
                     cell.font = Font(bold=True)
         if not about:

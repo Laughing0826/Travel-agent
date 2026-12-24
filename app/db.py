@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS items(
   tz TEXT, end_tz TEXT, location TEXT, details TEXT, cost REAL, currency TEXT,
   confirmation TEXT, booked INTEGER NOT NULL DEFAULT 0, calendar_event_id TEXT);
 CREATE TABLE IF NOT EXISTS ended_sessions(id TEXT PRIMARY KEY, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS pins(  -- placed by hand or imported; `place` is what the item's location said then
+  item_id INTEGER PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+  lat REAL NOT NULL, lon REAL NOT NULL, place TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS geocodes(query TEXT PRIMARY KEY, found TEXT NOT NULL, looked_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS people(
   id INTEGER PRIMARY KEY, trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
   name TEXT NOT NULL, is_me INTEGER NOT NULL DEFAULT 0);
@@ -109,6 +113,9 @@ def init() -> None:
         c.executescript(SCHEMA)
         if "by_email" not in {r["name"] for r in c.execute("PRAGMA table_info(watches)")}:  # made before 24 Dec 2026
             c.execute("ALTER TABLE watches ADD COLUMN by_email INTEGER NOT NULL DEFAULT 1")
+        if "find_places" not in {r["name"] for r in c.execute("PRAGMA table_info(users)")}:
+            # Off until someone turns it on: OpenStreetMap wants its free search used by choice, knowing its rules.
+            c.execute("ALTER TABLE users ADD COLUMN find_places INTEGER NOT NULL DEFAULT 0")
 
 
 def rows(sql: str, *args) -> list[dict]:

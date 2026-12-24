@@ -5,6 +5,7 @@ import { langPicker } from "./language-picker.js";
 import { assistantPage } from "./assistant.js";
 import { faresPage } from "./fares.js";
 import { importPage } from "./importing.js";
+import { mapPage } from "./map.js";
 import { alertsPage, badge, peek } from "./reminders.js";
 import { settingsPage } from "./settings.js";
 import { spendingPage } from "./spending.js";
@@ -47,7 +48,7 @@ async function openPage() {
     setMe(await api("GET", "/api/me"));
     if (!me.lang) await api("PUT", "/api/language", { lang });  // first sign-in: keep what was picked on the way in
     useLang(me.lang || lang); bar();
-    const pages = { trips: () => part === "spending" ? spendingPage(id) : id ? tripPage(id) : tripsPage(), import: () => importPage(id), fares: faresPage, assistant: assistantPage, alerts: alertsPage, settings: settingsPage };
+    const pages = { trips: () => part === "spending" ? spendingPage(id) : part === "map" ? mapPage(id) : id ? tripPage(id) : tripsPage(), import: () => importPage(id), fares: faresPage, assistant: assistantPage, alerts: alertsPage, settings: settingsPage };
     const kids = await (pages[page] || tripsPage)();
     if (mine !== turn) return;
     view.replaceChildren(...kids.flat().filter(Boolean));
