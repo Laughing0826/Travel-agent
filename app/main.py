@@ -13,6 +13,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from . import agent, ai, calendar_file, config, db, drive_copy, flights, google, monitor, spending, trips, workbook
 from .i18n import tr
 from .models import Draft, ExpenseIn, ItemIn, PersonIn, Strict, TripIn, WatchChange, WatchIn
+from .routes.reminders import news
 from .web import User, download
 from .routes import ROUTERS
 
@@ -138,36 +139,6 @@ async def me(user: User):
         "lookups": [flights.used_quota("fares"), config.MONTHLY_SEARCH_LIMIT],
         "scans": [flights.used_quota("scans"), config.MONTHLY_SCAN_LIMIT],
     } | news(user["id"])
-
-
-def news(user_id: int) -> dict:
-    return {"unread": db.one("SELECT COUNT(*) AS n FROM alerts WHERE user_id=? AND read=0", user_id)["n"],
-            "newest": db.one("SELECT id, title FROM alerts WHERE user_id=? ORDER BY id DESC LIMIT 1", user_id)}
-
-
-@app.get("/api/alerts")
-async def alerts(user: User):
-    return db.rows("SELECT * FROM alerts WHERE user_id=? ORDER BY id DESC LIMIT 100", user["id"])
-
-
-@app.get("/api/alerts/news")
-async def alert_news(user: User):
-    """Asked every minute by an open page, so it stays small."""
-    return news(user["id"])
-
-
-@app.post("/api/alerts/test")
-async def test_email(user: User):
-    await google.send_to_self(user["id"], tr("Test from your travel app"), tr(
-        "Gmail reminders are working. Did your phone show a notification for this email? If not, open the Gmail app's "
-        "notification settings and choose all new mail.") + "\n\n" + tr("Open the app: {url}", url=config.BASE_URL))
-    return {}
-
-
-@app.post("/api/alerts/read")
-async def read_alerts(user: User):
-    db.run("UPDATE alerts SET read=1 WHERE user_id=?", user["id"])
-    return {}
 
 
 @app.get("/api/trips")

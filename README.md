@@ -113,6 +113,7 @@ When a change reaches `main` and passes its checks on GitHub, Render restarts th
 |---|---|---|---|---|
 | Shared base: start-up, database, security, page frame, automatic checks | `feature/app-base` | `main.py`, `web.py`, `db.py`, `models.py`, `config.py` | `app.js`, `core.js`, `style.css` | `test_app.py` |
 | English and 廣東話 | `feature/cantonese` | `i18n.py`, `routes/language.py` | `language.js`, `language-picker.js`, `yue.js` | `test_language.py` |
+| Reminders in the app and by Gmail | `feature/reminders` | `routes/reminders.py`, `monitor.py` (when to send) | `reminders.js` | `test_reminders.py` |
 
 To change a function, or add one:
 
