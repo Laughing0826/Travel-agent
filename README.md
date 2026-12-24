@@ -10,7 +10,7 @@ A personal travel agent that you sign in to with Google. It keeps the plan for e
 - **Plan checks.** Points out time clashes, nights without a hotel, empty days, unbooked items and overspending.
 - **Live fares.** Looks up fares in the Hong Kong edition of Google Flights, in HKD, every 12 hours.
 - **Hong Kong sites.** Claude searches airline, agency and deal sites such as Cathay Pacific, HK Express, Trip.com HK, Wing On Travel and hutchgo every 48 hours.
-- **Alerts.** Fare hits your target, new low, below the usual range, rising fast, or cheaper than you paid. Also reminders 14 and 3 days before a trip. By email too, if you turn that on.
+- **Alerts.** Fare hits your target, new low, below the usual range, rising fast, or cheaper than you paid. Also reminders 14 and 3 days before a trip. They always show in the app. For each fare you choose whether they also come by Gmail, once you turn on Gmail reminders in Settings. If an email fails, the app keeps trying for a day.
 - **Spending.** Record who paid for what, split it equally, by shares or by exact amounts, and see your share, the total and who owes whom. Handles refunds, transfers and other currencies, with totals by category and day.
 - **Receipt photos.** Take a photo of a receipt in any language. Claude fills in the shop, amount, currency, date and category; you check it and save. The photo stays with the expense. You can also add a photo to an expense you saved earlier; its details stay as they are.
 - **Assistant.** Ask about your trips, spending and fares in either language, or tell it "I paid ¥3,000 for lunch, split with Alex". It can change plans and fare watches and add expenses. It can't book, pay, delete or email.
@@ -50,7 +50,7 @@ Signing in only shares your name and email. Each of these is off until you turn 
 
 | Feature | Google permission |
 |---|---|
-| Email me alerts | Send mail (the app only sends to yourself) |
+| Gmail reminders | Send mail (the app only sends to yourself) |
 | Save to Google Drive | Create files, and see only the files this app made |
 | Google Calendar | View and edit events |
 | Import from Google Drive | Read files |
@@ -87,6 +87,7 @@ Each push to that branch restarts the app with the new version. Trips and receip
 
 - The site scan finds offers on pages that search engines have indexed. It isn't a live price check, so confirm on the site. Only links from the listed sites are shown.
 - Fares come from Google Flights through SerpApi, so an airline that doesn't sell there won't show up.
+- Reminders in the app show while it's open, or when you next open it. For a notification on your phone while the app is closed, use Gmail reminders and press **Send a test** in Settings to check that your phone shows them.
 - The Drive copy goes one way. The app replaces the sheet when the trip changes, so make changes in the app. Chats, alerts and settings aren't copied.
 - Deleting an expense also moves its photo to the Drive bin. Deleting a whole trip leaves its Drive folder alone.
 - PDFs can be up to 80 MB, other files up to 20 MB. From a PDF over 20 MB only the text is read, not the pictures.

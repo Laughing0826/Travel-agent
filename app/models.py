@@ -150,6 +150,7 @@ class WatchIn(Strict):
     currency: Optional[Currency] = None
     target_price: Optional[Money] = Field(None, description="Alert at or below this total for all adults")
     paid_price: Optional[Money] = Field(None, description="Total already paid, once booked")
+    by_email: bool = Field(True, description="Send this watch's reminders to the user's Gmail as well as the app")
 
     @model_validator(mode="after")
     def _order(self):
@@ -162,6 +163,7 @@ class WatchChange(Strict):
     target_price: Optional[Money] = None
     paid_price: Optional[Money] = None
     active: Optional[bool] = None
+    by_email: Optional[bool] = Field(None, description="Reminders by Gmail as well as in the app, or only in the app")
     trip_id: Optional[int] = None
 
 

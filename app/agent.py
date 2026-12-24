@@ -99,10 +99,16 @@ def _change_item(uid: int, a: ItemChange):
     return trips.owned_item(uid, a.item_id)
 
 
+def _create_watch(uid: int, a: WatchIn):
+    watch_id = monitor.create_watch(uid, a)
+    return {"watch_id": watch_id, "reminders": monitor.reminders(uid, watch_id)}
+
+
 def _change_watch(uid: int, a: ChangeWatch):
     change = WatchChange(**a.model_dump(exclude_unset=True, exclude={"watch_id"}))
     monitor.change_watch(uid, a.watch_id, change)
-    return _slim(monitor.view(monitor.owned_watch(uid, a.watch_id)))
+    return _slim(monitor.view(monitor.owned_watch(uid, a.watch_id))) | {
+        "reminders": monitor.reminders(uid, a.watch_id)}
 
 
 def _add_expense(uid: int, a: AddExpense):
@@ -147,8 +153,8 @@ TOOLS = {
                           lambda uid, a: [_slim(w) for w in monitor.list_watches(uid)]),
     "create_fare_watch": (WatchIn, "Start watching the fare for a route and dates. The app then checks it on a "
                                    "schedule and alerts the user.",
-                          lambda uid, a: {"watch_id": monitor.create_watch(uid, a)}),
-    "change_fare_watch": (ChangeWatch, "Set a watch's target price or the price paid, link it to a trip, or pause "
+                          _create_watch),
+    "change_fare_watch": (ChangeWatch, "Set a watch's target price, the price paid or how reminders are sent, link it to a trip, or pause "
                                        "it (active=false) or resume it.", _change_watch),
     "search_fares": (WatchIn, "Look up today's lowest fare from the Hong Kong edition of Google Flights without "
                               "saving a watch. Uses one of a limited number of monthly lookups.", _search),
@@ -163,7 +169,7 @@ from {config.HOME_AIRPORT}, and think in {config.CURRENCY}. Each message says ho
 unless they write to you in another language; then answer in theirs. Chinese is always in Traditional characters.
 
 Your tools read and change their trips, trip expenses and fare watches. Look things up before you answer a question about them.
-When they ask for a change, make it and say in a sentence what changed. When a change would be a guess (a date, an
+When they ask for a change, make it and say in a sentence what changed. For a new fare watch, also say how they'll be reminded. When a change would be a guess (a date, an
 airport, which trip), ask first. Use the lookups with monthly limits only when a fresh figure matters.
 
 For what a trip cost or who owes what, use the figures from get_trip_spending as they are. Never guess an exchange

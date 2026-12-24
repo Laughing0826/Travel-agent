@@ -1,6 +1,7 @@
 """The fare monitor: checks live fares, scans Hong Kong sites and decides what's worth an alert."""
 import asyncio
 import logging
+import time
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from statistics import median
@@ -11,6 +12,9 @@ from .models import WatchChange, WatchIn
 
 log = logging.getLogger(__name__)
 _locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
+_mailing: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
+_mail_wait: dict[int, float] = {}
+MAIL_WAIT = 600  # seconds before trying again after an email fails
 
 
 def speak_for(user_id: int) -> None:
@@ -41,8 +45,9 @@ def change_watch(user_id: int, watch_id: int, data: WatchChange) -> None:
     values = data.model_dump(exclude_unset=True)
     if values.get("trip_id") is not None:
         trips.owned_trip(user_id, values["trip_id"])
-    if values.get("active", True) is None:
-        del values["active"]
+    for flag in ("active", "by_email"):
+        if values.get(flag, True) is None:
+            del values[flag]
     if "target_price" in values or "paid_price" in values:
         values["last_alert_price"] = None  # a new goal may alert again
     db.update("watches", watch_id, **values)
@@ -134,17 +139,51 @@ def decide(watch: dict, earlier: list[float], quote: flights.Quote, last_level: 
     return None
 
 
-async def raise_alert(user_id: int, kind: str, title: str, body: str, *,
-                      watch_id: int | None = None, trip_id: int | None = None) -> None:
-    alert_id = db.insert("alerts", user_id=user_id, watch_id=watch_id, trip_id=trip_id, kind=kind,
-                         title=title, body=body, created_at=db.now())
-    user = db.one("SELECT * FROM users WHERE id=?", user_id)
-    if google.features(user)["email_alerts"]:
-        try:
-            await google.send_to_self(user_id, title, f"{body}\n\n" + tr("Open the app: {url}", url=config.BASE_URL))
-            db.update("alerts", alert_id, emailed=1)
-        except google.GoogleError as e:
-            log.warning("Alert %s wasn't emailed: %s", alert_id, e)
+def mail_on(user_id: int) -> bool:
+    return google.features(db.one("SELECT * FROM users WHERE id=?", user_id))["email_alerts"]
+
+
+async def raise_alert(user_id: int, kind: str, title: str, body: str, *, watch_id: int | None = None,
+                      trip_id: int | None = None, by_email: bool = True) -> None:
+    """Every alert shows in the app. It's emailed too if the user turned that on, and wants it for this watch."""
+    mail = by_email and mail_on(user_id)
+    db.insert("alerts", user_id=user_id, watch_id=watch_id, trip_id=trip_id, kind=kind,
+              title=title, body=body, created_at=db.now(), emailed=-1 if mail else 0)
+    if mail:
+        await send_waiting(user_id)
+
+
+async def send_waiting(user_id: int) -> None:
+    """Email the alerts still waiting. If Gmail doesn't answer they stay waiting, and tick() tries again."""
+    async with _mailing[user_id]:
+        for a in db.rows("SELECT * FROM alerts WHERE user_id=? AND emailed=-1 ORDER BY id", user_id):
+            page = "fares" if a["watch_id"] else f"trips/{a['trip_id']}" if a["trip_id"] else "alerts"
+            try:
+                await google.send_to_self(user_id, a["title"], f"{a['body']}\n\n" + tr(
+                    "Open the app: {url}", url=f"{config.BASE_URL}/#/{page}"))
+            except google.GoogleError as e:
+                _mail_wait[user_id] = time.monotonic() + MAIL_WAIT
+                log.warning("Alert %s wasn't emailed yet: %s", a["id"], e)
+                return
+            db.update("alerts", a["id"], emailed=1)
+        _mail_wait.pop(user_id, None)
+
+
+async def retry_emails() -> None:
+    day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(timespec="seconds")
+    db.run("UPDATE alerts SET emailed=0 WHERE emailed=-1 AND created_at<?", day_ago)  # old news by now
+    for u in db.rows("SELECT DISTINCT user_id AS id FROM alerts WHERE emailed=-1"):
+        if mail_on(u["id"]) and _mail_wait.get(u["id"], 0) <= time.monotonic():
+            speak_for(u["id"])
+            await send_waiting(u["id"])
+
+
+def reminders(user_id: int, watch_id: int) -> str:
+    """For the assistant, so it can say how the user will hear about this watch."""
+    if not owned_watch(user_id, watch_id)["by_email"]:
+        return "in the app only"
+    return "in the app and by Gmail" if mail_on(user_id) else \
+        "in the app only, until the user turns on Gmail reminders in Settings"
 
 
 def route(watch: dict) -> str:
@@ -222,7 +261,13 @@ async def check(watch_id: int) -> None:
         kind, sentence = hit
         if kind != "rising":
             db.update("watches", watch_id, last_alert_price=quote.price)
-        body = sentence
+        stops = None if quote.stops is None else tr("direct") if not quote.stops else tr("stops: {n}", n=quote.stops)
+        body = sentence + "\n" + tr(", ").join(x for x in (
+            quote.airline, stops,
+            tr("back {day}", day=watch["return_date"]) if watch["return_date"] else tr("one way"),
+            tr("total for {n} adults", n=watch["adults"]) if watch["adults"] > 1 else None) if x)
+        if quote.url:
+            body += "\n" + tr("See the flights: {url}", url=quote.url)
         if ai.enabled():
             try:
                 advice = await ai.advise(facts(db.one("SELECT * FROM watches WHERE id=?", watch_id)))
@@ -231,7 +276,7 @@ async def check(watch_id: int) -> None:
                 log.warning("No AI note on the alert: %s", e)
         tag = tr("[Simulated] ") if quote.source == "simulated" else ""
         await raise_alert(watch["user_id"], kind, f"{tag}{watch['currency']} {quote.price:,.0f}: {route(watch)}",
-                          body, watch_id=watch_id)
+                          body, watch_id=watch_id, by_email=watch["by_email"])
 
 
 def deal_beats(watch: dict, deal: dict, live: float | None) -> bool:
@@ -286,7 +331,7 @@ async def scan(watch_id: int) -> None:
                                                 price=f"{d['currency']} {d['price']:,.0f}"),
                 "\n".join([d["title"], d["url"], tr("Price is per adult."), *fit,
                            tr("Confirm the price and conditions on the site.")]),
-                watch_id=watch_id)
+                watch_id=watch_id, by_email=watch["by_email"])
             break  # one per scan; the rest are listed in the app
 
 
@@ -321,6 +366,7 @@ async def tick() -> None:
                          "ORDER BY next_scan", db.now()):
             await scan(w["id"])
     await remind()
+    await retry_emails()
 
 
 async def run_forever() -> None:

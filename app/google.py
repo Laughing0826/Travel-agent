@@ -89,6 +89,19 @@ def features(user: dict) -> dict[str, bool]:
     return {name: scope in granted for name, scope in FEATURES.items()}
 
 
+def _lost(user: dict) -> None:
+    """The connection has ended without the user asking for it. Say so in the app, since email can't."""
+    names = {"email_alerts": tr("Gmail reminders"), "drive_save": tr("saving to Google Drive"),
+             "calendar": tr("Google Calendar"), "drive": tr("importing from Google Drive"),
+             "gmail": tr("importing from Gmail")}
+    stopped = [names[k] for k, on in features(user).items() if on]
+    db.run("UPDATE users SET refresh_token=NULL, scopes='' WHERE id=?", user["id"])
+    _access.pop(user["id"], None)
+    db.insert("alerts", user_id=user["id"], kind="google", title=tr("Google has disconnected"), created_at=db.now(),
+              body=tr("These have stopped: {names}. Turn them on again in Settings. Fares are still being watched, "
+                      "and reminders still show in the app.", names=tr(", ").join(stopped)))
+
+
 async def _token(user_id: int, feature: str) -> str:
     user = db.one("SELECT * FROM users WHERE id=?", user_id)
     if not user or not features(user)[feature]:
@@ -99,14 +112,17 @@ async def _token(user_id: int, feature: str) -> str:
     try:
         refresh = _box().decrypt(user["refresh_token"].encode()).decode()
     except InvalidToken:
-        db.run("UPDATE users SET refresh_token=NULL, scopes='' WHERE id=?", user_id)
+        _lost(user)
         raise GoogleError(tr("The saved Google connection can't be read. Reconnect it in Settings.")) from None
-    async with httpx.AsyncClient(timeout=20) as http:
-        r = await http.post(TOKEN_URL, data={
-            "refresh_token": refresh, "client_id": config.GOOGLE_CLIENT_ID,
-            "client_secret": config.GOOGLE_CLIENT_SECRET, "grant_type": "refresh_token"})
-    if r.status_code == 400 and r.json().get("error") == "invalid_grant":
-        db.run("UPDATE users SET refresh_token=NULL, scopes='' WHERE id=?", user_id)
+    try:
+        async with httpx.AsyncClient(timeout=20) as http:
+            r = await http.post(TOKEN_URL, data={
+                "refresh_token": refresh, "client_id": config.GOOGLE_CLIENT_ID,
+                "client_secret": config.GOOGLE_CLIENT_SECRET, "grant_type": "refresh_token"})
+    except httpx.HTTPError:
+        raise GoogleError(tr("Couldn't reach Google. Try again.")) from None
+    if r.status_code == 400 and "invalid_grant" in r.text:
+        _lost(user)
         raise GoogleError(tr("Google ended the connection. Reconnect it in Settings."))
     if r.status_code != 200:
         raise GoogleError(tr("Google sign-in is not answering. Try again in a few minutes."))
@@ -141,7 +157,7 @@ async def disconnect(user_id: int) -> None:
         except (InvalidToken, httpx.HTTPError):
             pass  # the local copy is deleted either way
     db.run("UPDATE users SET refresh_token=NULL, scopes='' WHERE id=?", user_id)
-    db.run("DELETE FROM kv WHERE key=?", f"drive:{user_id}")  # switched off on purpose, so no alert about it
+    db.run("DELETE FROM kv WHERE key=?", f"drive:{user_id}")  # what was last saved
     _access.pop(user_id, None)
 
 

@@ -49,7 +49,8 @@ CREATE TABLE IF NOT EXISTS watches(
   currency TEXT NOT NULL, target_price REAL, paid_price REAL,
   active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL,
   last_checked TEXT, next_check TEXT NOT NULL, last_error TEXT, last_alert_price REAL,
-  last_scan TEXT, next_scan TEXT, scan_note TEXT);
+  last_scan TEXT, next_scan TEXT, scan_note TEXT,
+  by_email INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS deals(
   id INTEGER PRIMARY KEY, watch_id INTEGER NOT NULL REFERENCES watches(id) ON DELETE CASCADE,
   found_at TEXT NOT NULL, site TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL,
@@ -68,7 +69,8 @@ CREATE TABLE IF NOT EXISTS alerts(
   watch_id INTEGER REFERENCES watches(id) ON DELETE CASCADE,
   trip_id INTEGER REFERENCES trips(id) ON DELETE CASCADE,
   kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
-  created_at TEXT NOT NULL, emailed INTEGER NOT NULL DEFAULT 0, read INTEGER NOT NULL DEFAULT 0);
+  created_at TEXT NOT NULL, emailed INTEGER NOT NULL DEFAULT 0,  -- 1 sent, -1 waiting to be sent
+  read INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS chat(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   role TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL);
@@ -104,6 +106,8 @@ def init() -> None:
     with connect() as c:
         c.execute("PRAGMA journal_mode=WAL")
         c.executescript(SCHEMA)
+        if "by_email" not in {r["name"] for r in c.execute("PRAGMA table_info(watches)")}:  # made before 24 Dec 2026
+            c.execute("ALTER TABLE watches ADD COLUMN by_email INTEGER NOT NULL DEFAULT 1")
 
 
 def rows(sql: str, *args) -> list[dict]:

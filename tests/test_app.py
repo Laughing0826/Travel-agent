@@ -830,11 +830,32 @@ def test_drive_problems_are_shown_and_retried(web, user, drive, monkeypatch):
     assert len(drive.calls) == n and "nope" in web.get("/api/me").json()["drive"]["error"]  # waits before trying again
     drive.down = None
     assert web.post("/api/drive/save").json()["error"] is None and "One" in drive.shown()
-    db.update("users", user, refresh_token=None, scopes="")  # Google ended the connection
-    save()
-    save()
-    assert [a["kind"] for a in web.get("/api/alerts").json()] == ["drive"]
-    assert web.post("/api/drive/save").status_code == 502
+
+
+def test_losing_the_google_connection_is_said_once_in_the_app(web, user, monkeypatch):
+    from app import drive_copy
+    import httpx
+    db.update("users", user, refresh_token=google._box().encrypt(b"r").decode(),
+              scopes=" ".join(google.FEATURES[f] for f in ("email_alerts", "drive_save")))
+    google._access.pop(user, None)
+    drive_copy._retry.clear()
+    real = httpx.AsyncClient
+    answer = {"r": httpx.ConnectError("offline")}
+
+    def post(request):
+        if isinstance(answer["r"], Exception):
+            raise answer["r"]
+        return answer["r"]
+    monkeypatch.setattr(google.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(post), **kw))
+    web.post("/api/trips", json={"title": "One"})
+    asyncio.run(monitor.raise_alert(user, "target", "T", "b"))  # a lost network must not lose the reminder
+    assert [a["emailed"] for a in web.get("/api/alerts").json()] == [-1]
+    answer["r"] = httpx.Response(400, json={"error": "invalid_grant"})
+    asyncio.run(drive_copy.tick())
+    asyncio.run(drive_copy.tick())
+    lost = web.get("/api/alerts").json()[0]
+    assert lost["kind"] == "google" and "Gmail reminders, saving to Google Drive." in lost["body"]
+    assert len(web.get("/api/alerts").json()) == 2 and web.post("/api/drive/save").status_code == 502
 
 
 def test_switching_drive_off_on_purpose_raises_no_alert(web, user, drive, monkeypatch):
@@ -873,3 +894,72 @@ def test_one_persons_drive_problem_does_not_stop_the_others(web, user, drive, mo
     monkeypatch.setattr(drive_copy, "save_all", save_all)
     asyncio.run(drive_copy.tick())
     assert sorted(seen) == sorted([user, first])
+
+
+# ---------- reminders in the app and by Gmail ----------
+
+@pytest.fixture
+def gmail(user, monkeypatch):
+    """Gmail reminders switched on, with a stand-in for sending. Set box.down to make it fail."""
+    class Box(list):
+        down = False
+    box = Box()
+
+    async def send(uid, subject, body):
+        if box.down:
+            raise google.GoogleError("busy")
+        box.append((subject, body))
+    db.update("users", user, refresh_token="x", scopes=google.FEATURES["email_alerts"])
+    monkeypatch.setattr(google, "send_to_self", send)
+    monitor._mail_wait.clear()
+    return box
+
+
+def test_each_watch_chooses_app_or_gmail(web, user, gmail):
+    new = lambda **kw: web.post("/api/watches", json={"origin": "HKG", "destination": "Osaka", "depart_date": day(60),
+                                                      "return_date": day(65), "adults": 2, "target_price": 999999} | kw).json()["id"]
+    both = new()
+    alert = web.get("/api/alerts").json()[0]
+    assert alert["watch_id"] == both and alert["emailed"] == 1 and len(gmail) == 1
+    subject, body = gmail[0]
+    assert "HKG to KIX" in subject and "reached your target" in body and "total for 2 adults" in body
+    assert f"back {day(65)}" in body and body.endswith("http://localhost:8000/#/fares")
+    app_only = new(by_email=False)
+    assert web.get("/api/alerts").json()[0]["emailed"] == 0 and len(gmail) == 1
+    assert monitor.reminders(user, app_only) == "in the app only" and "Gmail" in monitor.reminders(user, both)
+    web.patch(f"/api/watches/{app_only}", json={"by_email": True, "target_price": 999998})
+    web.post(f"/api/watches/{app_only}/check")
+    assert len(gmail) == 2
+    web.patch(f"/api/watches/{app_only}", json={"by_email": None})
+    assert monitor.owned_watch(user, app_only)["by_email"] == 1
+
+
+def test_failed_reminder_email_is_sent_later_and_only_once(web, user, gmail, monkeypatch):
+    gmail.down = True
+    asyncio.run(monitor.raise_alert(user, "target", "Cheap", "b"))
+    assert web.get("/api/alerts").json()[0]["emailed"] == -1  # already in the app
+    gmail.down = False
+    asyncio.run(monitor.retry_emails())
+    assert not gmail  # waits before trying again
+    monitor._mail_wait.clear()
+    asyncio.run(monitor.retry_emails())
+    asyncio.run(monitor.retry_emails())
+    assert [m[0] for m in gmail] == ["Cheap"] and web.get("/api/alerts").json()[0]["emailed"] == 1
+    db.insert("alerts", user_id=user, kind="target", title="Old", body="b", emailed=-1, created_at=day(-3))
+    asyncio.run(monitor.retry_emails())
+    assert len(gmail) == 1  # a fare from days ago isn't worth an email
+
+
+def test_open_page_hears_about_new_alerts(web, user, gmail):
+    assert web.get("/api/alerts/news").json() == {"unread": 0, "newest": None}
+    asyncio.run(monitor.raise_alert(user, "target", "Cheap", "b"))
+    assert web.get("/api/alerts/news").json()["newest"]["title"] == "Cheap" and web.get("/api/me").json()["unread"] == 1
+    assert web.post("/api/alerts/test").status_code == 200 and "Test" in gmail[-1][0]
+
+
+def test_older_database_gains_the_reminder_choice(user):
+    w = make_watch(user)
+    db.run("ALTER TABLE watches DROP COLUMN by_email")
+    db.init()
+    db.init()
+    assert monitor.owned_watch(user, w)["by_email"] == 1

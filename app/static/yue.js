@@ -68,6 +68,9 @@ export default {
   // fares
   "From (city or airport)": "出發地（城市或者機場）", "To (city or airport)": "目的地（城市或者機場）", "Depart": "出發日期", "Return (blank for one way)": "回程日期（單程就留空）", "Adults": "成人", "Cabin": "艙等", "Stops": "轉機",
   "Any": "冇所謂", "Direct only": "只要直航", "Up to 1": "最多 1 次", "Up to 2": "最多 2 次", "Alert me at or below (total)": "總價去到幾多就通知我", "Start watching": "開始留意",
+  "Send reminders": "點樣通知我", "In the app and by Gmail": "應用程式同 Gmail", "In the app only": "只喺應用程式", "Reminders": "提示方式", "Reminders: {x}": "提示：{x}", "app and Gmail": "應用程式同 Gmail", "app only": "只喺應用程式",
+  "Watching. Reminders will come to the app and your Gmail.": "開始留意。提示會喺應用程式出現，亦會寄去你嘅 Gmail。", "Watching. Reminders will show in the app.": "開始留意。提示會喺應用程式出現。",
+  "Reminders only show in the app for now.": "而家提示只會喺應用程式出現。", "Turn on Gmail reminders": "開啟 Gmail 提示",
   "Economy": "經濟艙", "Premium economy": "特選經濟艙", "Business": "商務艙", "First": "頭等艙",
   "Fare history: now {a}, lowest {b}, highest {c}": "機票走勢：而家 {a}，最低 {b}，最高 {c}", "Shaded: usual range, {a} to {b}.": "淺色範圍：平時價錢 {a} 至 {b}。", "Dashed: your target, {a}.": "虛線：你嘅目標價 {a}。",
   "Show the figures": "顯示數字", "Checked": "查詢時間", "Lowest fare": "最平票價", "Looks good to book": "可以考慮訂", "Worth waiting": "不妨等等", "No rush either way": "唔使急",
@@ -89,9 +92,10 @@ export default {
   "It can read and change your trips and fare watches. It can't book, pay, delete or email. For example:": "佢可以睇同改你嘅旅程同機票監察，但唔可以訂票、付款、刪除或者寄電郵。例如：",
   "Which nights in my next trip have no hotel?": "我下個旅程邊幾晚未有酒店？", "Watch Hong Kong to Osaka for Easter, direct only, alert me under HK$2,500": "幫我留意復活節香港去大阪嘅直航機票，低過 HK$2,500 就通知我", "Is now a good time to buy my Tokyo flight?": "幫我睇下去東京嘅機票而家抵唔抵買",
   // alerts, settings
-  "emailed": "已寄電郵", "No alerts yet. Fare drops, Hong Kong offers and trip reminders show up here.": "未有提示。機票減價、香港優惠同出發提醒都會喺呢度出現。",
+  "emailed": "已寄電郵", "email not sent yet, trying again": "電郵未寄到，會再試", "New alert: {x}": "新提示：{x}", "Open the fare": "睇機票", "Open the trip": "睇旅程", "No alerts yet. Fare drops, Hong Kong offers and trip reminders show up here.": "未有提示。機票減價、香港優惠同出發提醒都會喺呢度出現。",
   "Demo": "示範", "Signed in as {x}": "登入帳戶：{x}", "Sign out": "登出", "Language": "語言", "Screens, alerts, emails and Claude's replies all use this language.": "畫面、提示、電郵同 Claude 嘅回覆都會用呢個語言。",
-  "Email me alerts": "用電郵通知我", "Sends alerts from your Gmail to yourself. It can't read your mail.": "用你嘅 Gmail 寄提示俾你自己，唔可以讀你嘅電郵。",
+  "Gmail reminders": "Gmail 提示", "Emails fare and trip reminders from your Gmail to yourself. It can't read your mail.": "用你嘅 Gmail 將機票同旅程提示寄俾你自己，唔可以讀你嘅電郵。",
+  "Send a test": "寄測試電郵", "Sending…": "寄緊…", "Sent. Check that your phone shows a notification.": "已寄出，睇下手機有冇彈出通知。",
   "Google Calendar": "Google 日曆", "Adds and updates plan items in your main calendar.": "喺你嘅主要日曆加入同更新行程。", "Reads your files, so you can import a plan. Changes nothing.": "讀取你嘅檔案，等你匯入行程。唔會改任何嘢。",
   "Gmail booking emails": "Gmail 訂單電郵", "Reads your mail, so you can import bookings. Changes nothing.": "讀取你嘅電郵，等你匯入訂單。唔會改任何嘢。",
   "On": "已開啟", "Needs sign-in": "要登入", "Turn on": "開啟", "Removes all these permissions. Your trips stay, and so do the copies in your Drive.": "會取消以上所有權限。旅程會保留，雲端硬碟嘅副本亦會保留。", "Disconnect Google": "中斷 Google 連接",

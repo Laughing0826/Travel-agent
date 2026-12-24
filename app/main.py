@@ -155,8 +155,12 @@ async def me(user: User):
         "check_hours": round(monitor.check_interval().total_seconds() / 3600, 1), "scan_hours": config.SCAN_HOURS,
         "lookups": [flights.used_quota("fares"), config.MONTHLY_SEARCH_LIMIT],
         "scans": [flights.used_quota("scans"), config.MONTHLY_SCAN_LIMIT],
-        "unread": db.one("SELECT COUNT(*) AS n FROM alerts WHERE user_id=? AND read=0", user["id"])["n"],
-    }
+    } | news(user["id"])
+
+
+def news(user_id: int) -> dict:
+    return {"unread": db.one("SELECT COUNT(*) AS n FROM alerts WHERE user_id=? AND read=0", user_id)["n"],
+            "newest": db.one("SELECT id, title FROM alerts WHERE user_id=? ORDER BY id DESC LIMIT 1", user_id)}
 
 
 class Language(Strict):
@@ -172,6 +176,20 @@ async def set_language(data: Language, user: User):
 @app.get("/api/alerts")
 async def alerts(user: User):
     return db.rows("SELECT * FROM alerts WHERE user_id=? ORDER BY id DESC LIMIT 100", user["id"])
+
+
+@app.get("/api/alerts/news")
+async def alert_news(user: User):
+    """Asked every minute by an open page, so it stays small."""
+    return news(user["id"])
+
+
+@app.post("/api/alerts/test")
+async def test_email(user: User):
+    await google.send_to_self(user["id"], tr("Test from your travel app"), tr(
+        "Gmail reminders are working. Did your phone show a notification for this email? If not, open the Gmail app's "
+        "notification settings and choose all new mail.") + "\n\n" + tr("Open the app: {url}", url=config.BASE_URL))
+    return {}
 
 
 @app.post("/api/alerts/read")

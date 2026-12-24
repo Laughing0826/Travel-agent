@@ -162,32 +162,25 @@ async def save_all(user_id: int, *, force: bool = False) -> None:
                 changed |= await _save_trip(user_id, trip, force)
         except google.GoogleError as e:
             _retry[user_id] = time.monotonic() + WAIT
-            _note(user_id, on=True, error=str(e))
+            _note(user_id, error=str(e))
             raise
         _retry.pop(user_id, None)
-        if changed or force or _state(user_id).get("error") or not _state(user_id).get("on"):
-            _note(user_id, on=True, error=None, **({"saved": db.now()} if changed or force else {}))
+        if changed or force or _state(user_id).get("error"):
+            _note(user_id, error=None, **({"saved": db.now()} if changed or force else {}))
 
 
 async def tick() -> None:
     for user in db.rows("SELECT * FROM users"):
         uid = user["id"]
-        if google.features(user)["drive_save"]:
-            if _retry.get(uid, 0) > time.monotonic():
-                continue
-            try:
-                await save_all(uid)
-            except google.GoogleError as e:
-                log.warning("The Drive copy for user %s wasn't updated: %s", uid, e)
-            except Exception:  # such as a trip deleted halfway through; other people's copies still go ahead
-                _retry[uid] = time.monotonic() + EVERY * 3
-                log.exception("The Drive copy for user %s will be tried again", uid)
-        elif _state(uid).get("on"):  # Google ended the connection; the user didn't switch it off
-            _note(uid, on=False)
-            monitor.speak_for(uid)
-            await monitor.raise_alert(uid, "drive", tr("Saving to Google Drive has stopped"),
-                                      tr("Google ended the connection. Turn it on again in Settings to keep the copy "
-                                         "in your Drive up to date. Your trips are still safe in the app."))
+        if not google.features(user)["drive_save"] or _retry.get(uid, 0) > time.monotonic():
+            continue
+        try:
+            await save_all(uid)
+        except google.GoogleError as e:
+            log.warning("The Drive copy for user %s wasn't updated: %s", uid, e)
+        except Exception:  # such as a trip deleted halfway through; other people's copies still go ahead
+            _retry[uid] = time.monotonic() + EVERY * 3
+            log.exception("The Drive copy for user %s will be tried again", uid)
 
 
 async def run_forever() -> None:

@@ -86,7 +86,8 @@ const F = {
     ["depart_date", "Depart", "date", { required: true }], ["return_date", "Return (blank for one way)", "date"],
     ["adults", "Adults", "number", { min: 1, max: 9 }], ["cabin", "Cabin", ["economy", "premium_economy", "business", "first"]],
     ["max_stops", "Stops", [["", "Any"], ["0", "Direct only"], ["1", "Up to 1"], ["2", "Up to 2"]]],
-    ["target_price", "Alert me at or below (total)", "number"], ["currency", "Currency", "text", { maxlength: 3 }]],
+    ["target_price", "Alert me at or below (total)", "number"], ["currency", "Currency", "text", { maxlength: 3 }],
+    ["by_email", "Send reminders", [["1", "In the app and by Gmail"], ["0", "In the app only"]], { wide: true }]],
   // Labels only: the expense form is built by hand, below.
   expense: [["title", "What"], ["amount", "Amount"], ["currency", "Currency"], ["rate", "Exchange rate"], ["category", "Category"],
     ["payer_id", "Paid by"], ["to_id", "Paid to"], ["day", "Date"], ["shares", "Split"]],
@@ -118,7 +119,7 @@ function form(title, fields, values, saveLabel, save, extra) {
     const out = {};
     for (const [k, [el, type]] of Object.entries(inputs))
       out[k] = type === "check" ? el.checked : el.value === "" ? null
-        : type === "number" || k === "max_stops" ? Number(el.value) : el.value;
+        : type === "number" || k === "max_stops" || k === "by_email" ? Number(el.value) : el.value;
     go.disabled = true;
     try { await save(out); d.close(); } catch (err) { problem.textContent = err.message; } finally { go.disabled = false; }
   } }, h("h2", {}, title), h("div", { class: "fields" }, rows), problem,
@@ -473,6 +474,7 @@ function importPage(tripId) {
 function watchForm(values = {}) {
   form(T("Watch a fare"), F.watch, { origin: me.home, adults: 1, currency: me.currency, ...values }, T("Start watching"), async v => {
     await api("POST", "/api/watches", { ...v, trip_id: values.trip_id ?? null });
+    toast(v.by_email && me.features.email_alerts ? T("Watching. Reminders will come to the app and your Gmail.") : T("Watching. Reminders will show in the app."));
     if (location.hash === "#/fares") render(); else location.hash = "#/fares"; });
 }
 
@@ -554,6 +556,7 @@ function fareCard(w) {
           h("ul", { class: "stack" }, a.reasons.map(r => h("li", { class: "note" }, r))), h("p", { class: "soft small" }, T("What would change this: {x}", { x: a.change_my_mind })))); }, { busy: T("Thinking…") }),
       act(w.target_price ? T("Target {x}", { x: money(w.target_price, w.currency) }) : T("Set a target"), () => change(T("Alert me at or below"), "target_price", T("Total in {x}", { x: w.currency }), w.target_price)),
       act(w.paid_price ? T("Paid {x}", { x: money(w.paid_price, w.currency) }) : T("I've booked"), () => change(T("What did you pay?"), "paid_price", T("Total in {x}", { x: w.currency }), w.paid_price)),
+      act(T("Reminders: {x}", { x: w.by_email && me.features.email_alerts ? T("app and Gmail") : T("app only") }), () => form(T("Reminders"), F.watch.filter(f => f[0] === "by_email"), w, T("Save"), async v => { await api("PATCH", url, v); render(); })),
       act(w.active ? T("Pause") : T("Resume"), async () => { await api("PATCH", url, { active: !w.active }); render(); }, { class: "quiet" }),
       act(T("Delete"), () => confirmBox(T("Stop watching {x} and delete its history?", { x: route(w) }), T("Delete watch"), async () => { await api("DELETE", url); render(); }), { class: "quiet bad" })),
     advice,
@@ -576,6 +579,7 @@ async function faresPage() {
     T("Live fares every {a} hours from Google Flights' Hong Kong edition. Hong Kong sites every {b} hours.", { a: me.check_hours, b: me.scan_hours }))),
     act(T("Watch a fare"), () => watchForm(), { class: "main" })),
   !me.fares && h("p", { class: "sheet note warning" }, T("No live fares yet. Add SERPAPI_KEY to the app's settings (Environment on Render) and restart the app.")),
+  !me.demo && !me.features.email_alerts && list.some(w => w.active && w.by_email) && h("p", { class: "sheet note above" }, T("Reminders only show in the app for now."), " ", h("a", { href: "/auth/connect/email_alerts" }, T("Turn on Gmail reminders"))),
   list.length ? h("ul", { class: "stack" }, list.map(fareCard)) : h("div", { class: "sheet stack" }, h("h2", {}, T("No fares being watched")),
     h("p", {}, T("Add a route and dates. You'll get an alert when the fare hits your target, drops to a new low or starts to climb.")))];
 }
@@ -604,11 +608,15 @@ async function assistantPage() {
     try { show(await api("POST", "/api/chat", { text: box.value })); box.value = ""; poll(); } catch (x) { toast(x.message); send.disabled = false; } } }, box, send)];
 }
 
+const linked = text => text.split(/(https:\/\/\S+)/).map((x, i) => i % 2 ? h("a", { href: x, target: "_blank", rel: "noopener noreferrer" }, x) : x);
+
 async function alertsPage() {
   const list = await api("GET", "/api/alerts");
-  if (list.some(a => !a.read)) api("POST", "/api/alerts/read").then(() => { me.unread = 0; bar(); });
+  if (list.some(a => !a.read)) api("POST", "/api/alerts/read").then(() => { me.unread = 0; badge(); });
   return [h("div", { class: "head" }, h("h1", {}, T("Alerts"))), list.length ? h("ul", { class: "sheet alerts" }, list.map(a =>
-    h("li", { class: a.read ? "" : "new" }, h("h2", {}, a.title), h("p", {}, a.body), h("p", { class: "small soft" }, commas([when(a.created_at), a.emailed && T("emailed")])))))
+    h("li", { class: a.read ? "" : "new" }, h("h2", {}, a.title), h("p", {}, linked(a.body)),
+      (a.watch_id || a.trip_id) && h("p", {}, h("a", { href: a.watch_id ? "#/fares" : `#/trips/${a.trip_id}` }, a.watch_id ? T("Open the fare") : T("Open the trip"))),
+      h("p", { class: "small soft" }, commas([when(a.created_at), a.emailed === 1 && T("emailed"), a.emailed === -1 && T("email not sent yet, trying again")])))))
     : h("p", { class: "sheet" }, T("No alerts yet. Fare drops, Hong Kong offers and trip reminders show up here."))];
 }
 
@@ -621,7 +629,7 @@ function driveState() {
 
 function settingsPage() {
   const g = [["drive_save", T("Save to Google Drive"), T("Keeps a copy of your trips, spending and receipt photos in your Drive, updated within a minute. The app can only see files it made.")],
-    ["email_alerts", T("Email me alerts"), T("Sends alerts from your Gmail to yourself. It can't read your mail.")],
+    ["email_alerts", T("Gmail reminders"), T("Emails fare and trip reminders from your Gmail to yourself. It can't read your mail.")],
     ["calendar", T("Google Calendar"), T("Adds and updates plan items in your main calendar.")],
     ["drive", T("Import from Google Drive"), T("Reads your files, so you can import a plan. Changes nothing.")],
     ["gmail", T("Gmail booking emails"), T("Reads your mail, so you can import bookings. Changes nothing.")]];
@@ -629,7 +637,8 @@ function settingsPage() {
     act(T("Sign out"), async () => { await api("POST", "/auth/logout"); me = null; welcome(); })),
   h("div", { class: "stack" }, h("section", { class: "sheet setting-lang" }, h("div", {}, h("h2", {}, T("Language")), h("p", { class: "soft" }, T("Screens, alerts, emails and Claude's replies all use this language."))), langPicker()),
     h("section", { class: "sheet" }, h("h2", {}, "Google"), g.map(([k, name, what]) => h("div", { class: "setting" },
-    h("div", {}, h("h3", {}, name), h("p", { class: "soft" }, what), k === "drive_save" && me.features[k] && driveState()), me.features[k] ? h("strong", {}, T("On")) : me.demo ? h("span", { class: "soft" }, T("Needs sign-in")) : h("a", { class: "button", href: `/auth/connect/${k}` }, T("Turn on")))),
+    h("div", {}, h("h3", {}, name), h("p", { class: "soft" }, what), k === "drive_save" && me.features[k] && driveState(),
+      k === "email_alerts" && me.features[k] && h("div", { class: "row small" }, act(T("Send a test"), async () => { await api("POST", "/api/alerts/test"); toast(T("Sent. Check that your phone shows a notification.")); }, { class: "quiet", busy: T("Sending…") }))), me.features[k] ? h("strong", {}, T("On")) : me.demo ? h("span", { class: "soft" }, T("Needs sign-in")) : h("a", { class: "button", href: `/auth/connect/${k}` }, T("Turn on")))),
     Object.values(me.features).some(Boolean) && h("div", { class: "setting" }, h("p", { class: "soft" }, T("Removes all these permissions. Your trips stay, and so do the copies in your Drive.")),
       act(T("Disconnect Google"), async () => { await api("DELETE", "/api/google"); await start(); }, { class: "bad" }))),
   h("section", { class: "sheet stack" }, h("h2", {}, T("This month's use")), h("dl", { class: "money" },
@@ -640,11 +649,30 @@ function settingsPage() {
 
 // ---------- routing ----------
 
+let newest;  // the last alert this page knows about
+function badge() {
+  const u = document.getElementById("unread"), n = me.newest;
+  u.hidden = !me.unread; u.textContent = me.unread;
+  if (newest !== undefined && n && n.id > newest && me.unread) toast(T("New alert: {x}", { x: n.title }));
+  newest = n ? n.id : 0;
+}
+// An open page looks for new alerts every minute, and straight away when you come back to it.
+async function peek() {
+  if (!me || document.hidden) return;
+  const r = await fetch("/api/alerts/news").catch(() => null), n = r && r.ok && await r.json().catch(() => null);
+  if (!n || !me) return;
+  const fresh = n.newest && n.newest.id > newest;
+  Object.assign(me, n); badge();
+  if (fresh && location.hash === "#/alerts") render();
+}
+setInterval(peek, 60000);
+document.addEventListener("visibilitychange", peek);
+
 function bar() {
   document.getElementById("bar").hidden = false;
   document.getElementById("lang").replaceChildren(langPicker());
   document.getElementById("demo").hidden = !me.demo;
-  const u = document.getElementById("unread"); u.hidden = !me.unread; u.textContent = me.unread;
+  badge();
   const top = "#/" + (location.hash.split("/")[1] || "trips").replace("import", "trips");
   for (const a of document.querySelectorAll("#bar nav a")) a.getAttribute("href") === top ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
 }
